@@ -2,6 +2,7 @@ import * as store from '../store.js';
 import { S, on, h, openModal, updateModal, closeModal, closeAllModals, rerender, toast, confirmBox } from '../ui.js';
 import { names } from '../nutrition.js';
 import { shareOrDownload } from '../extras.js';
+import { SUPABASE_URL, SUPABASE_KEY } from '../config.js';
 
 const b64url = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64url = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
@@ -89,9 +90,9 @@ function settingsHtml() {
       ${cfg ? `<button class="btn primary" data-act="shareJoin">📤 Saada liitumislink partnerile</button>
         <div class="muted small">Link sisaldab teie leibkonna salajast koodi. Saada see ainult partnerile.</div>
         <div class="row gap wrap"><button class="btn small" data-act="syncNow">Sünkroniseeri nüüd</button><button class="btn small ghost" data-act="syncOff">Lõpeta sünk selles telefonis</button></div>`
-    : `<p class="muted small">Tasuta Supabase'i andmebaasiga näete mõlemad sama plaani, ostunimekirja ja matche. Juhend on failis <b>JUHEND.md</b>.</p>
-        <label>Supabase Project URL<input id="sb-url" placeholder="https://xxxx.supabase.co"></label>
-        <label>Publishable (anon) key<input id="sb-key" placeholder="sb_publishable_… või eyJ…"></label>
+    : `<p class="muted small">Teie Supabase'i andmed on juba sisse pandud: vajuta lihtsalt <b>Loo ühendus</b> ja saada siis link partnerile.</p>
+        <label>Supabase Project URL<input id="sb-url" placeholder="https://xxxx.supabase.co" value="${h(SUPABASE_URL)}"></label>
+        <label>Publishable (anon) key<input id="sb-key" placeholder="sb_publishable_… või eyJ…" value="${h(SUPABASE_KEY)}"></label>
         <button class="btn primary" data-act="syncCreate">Loo ühendus</button>
         <details><summary class="small">Või liitu partneri lingiga</summary><textarea id="join-link" rows="3" placeholder="Kleebi link"></textarea><button class="btn small mt-s" data-act="syncJoin">Liitu</button></details>`}
     </div>
