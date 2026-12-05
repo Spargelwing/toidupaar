@@ -68,3 +68,12 @@ Ilma selleta töötab äpp, aga kumbki telefon näeb ainult oma andmeid.
 2. Pane **Billing** all kindlasti kuulimiit (nt 5 €).
 3. Äpis ⚙️ **Seaded → AI** → kleebi võti. Võti jääb ainult sellesse telefoni.
 4. **Retseptid → ✨ AI idee**: AI koostab teie maitse järgi uue retsepti äpi toiduainetest, nii et toitained arvutatakse automaatselt.
+
+## Nutikad teavitused (valikuline)
+
+Telefon annab märku **ainult siis, kui söögikord on märkimata** (ja 45 min hiljem uuesti), lisaks swipe'i päev, süstipäev ja partneri plaksud. Töötab iPhone'is iOS 16.4+, kui äpp on avaekraanilt avatud.
+
+1. **SQL:** Supabase → SQL Editor → New query → kleebi faili `supabase/push.sql` sisu → Run.
+2. **Funktsioon:** Supabase → Edge Functions → Deploy a new function → Via Editor. Nimi: `push`. Kleebi faili `supabase/functions/push/index.ts` sisu → Deploy. Seejärel funktsiooni seadetes lülita **Verify JWT** välja.
+3. **Saladus:** Edge Functions → Secrets → Add new secret: nimi `VAPID_PRIVATE_KEY`, väärtus on sulle eraldi antud failis (rida `VAPID_PRIVATE_KEY=...`, ainult osa pärast `=`). Seda võtit ära jaga kellegagi ega pane GitHubi.
+4. **Telefonis:** ava Toidupaar avaekraanilt → Mina → 🔔 Teavitused telefoni → Lülita sisse → Luba. Vajuta „Saada proovi-teavitus". Sama teeb ka partner oma telefonis.

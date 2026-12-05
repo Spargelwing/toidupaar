@@ -8,6 +8,7 @@ import {
 } from '../planner.js';
 import { recipeCard } from './recipes.js';
 import { recipeImg } from '../images.js';
+import { openCook } from './cook.js';
 
 const ORDER = ['hommik', 'louna', 'snack', 'ohtu'];
 
@@ -189,10 +190,17 @@ function guideHtml(sid) {
   };
   return `<h2>📋 Prep ${fmtDateLong(s.prepDate)}</h2>
     <div class="muted">Hinnanguline aeg ~${est} min</div>
+    <button class="btn primary block mt-s" data-act="cookSession" data-s="${sid}">👩‍🍳 Alusta küpsetusrežiimi</button>
     ${order}
     ${prep.map(block).join('')}
     ${quick.length ? `<h3 class="mt">Hommikud ja vahepalad (tee jooksvalt)</h3>${quick.map(block).join('')}` : ''}`;
 }
+on('cookSession', el => {
+  const s = getPlan().sessions.find(x => x.id === el.dataset.s);
+  const prep = sessionBatches(s).filter(b => b.recipe.cat.includes('prep') && (b.types.has('louna') || b.types.has('ohtu')))
+    .sort((a, b) => (b.recipe.t - b.recipe.a) - (a.recipe.t - a.recipe.a));
+  openCook(prep.map(b => ({ recipe: b.recipe, servings: b.servings })), `Prep ${fmtDateLong(s.prepDate)}`);
+});
 on('prepGuide', el => openModal(guideHtml(el.dataset.s)));
 on('cookedWeight', el => {
   store.update('plan', p => { const s = p.sessions.find(x => x.id === el.dataset.s); s.cooked ??= {}; s.cooked[el.dataset.id] = Number(el.value) || null; });

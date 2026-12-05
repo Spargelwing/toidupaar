@@ -2,18 +2,21 @@ import * as store from '../store.js';
 import { S, on, h, num, openModal, updateModal, closeModal, rerender, toast, confirmBox } from '../ui.js';
 import { names, personCfg, calcTargets, ACTIVITY, MEAL_TYPES, DEFAULT_MEALS, swipeReminder } from '../nutrition.js';
 import { today, fmtDate, addDays, WD_LONG, parseIso, mondayOf } from '../planner.js';
+import { diaryCard } from './diary.js';
+import { publishShare, shareSettingsCard } from './challenges.js';
+import { pushCard } from '../push.js';
 import { deriveKey, encryptJSON, decryptJSON, randomSalt } from '../crypto.js';
 import { lineChart, buildIcs, shareOrDownload, compressImage, savePhoto, listPhotos, photoUrl, deletePhoto, deleteAllPhotos } from '../extras.js';
 
 const DOSES = ['0,25 mg', '0,5 mg', '1 mg', '1,7 mg', '2,4 mg', '7,2 mg'];
 const SITES = ['kõht', 'reis', 'õlavars'];
 
-const priv = () => S.unlocked[S.me];
-const blankData = () => ({ profile: {}, weights: [], waist: [], injections: [], injDay: null, workouts: [] });
+export const priv = () => S.unlocked[S.me];
+const blankData = () => ({ profile: {}, weights: [], waist: [], injections: [], injDay: null, workouts: [], diary: [] });
 const WTYPES = [['jous', '🏋️ Jõusaal'], ['kond', '🚶 Kõnd'], ['jooks', '🏃 Jooks'], ['ratas', '🚴 Ratas'], ['ujumine', '🏊 Ujumine'], ['muu', '⚡ Muu']];
 const WICON = Object.fromEntries(WTYPES.map(([k, l]) => [k, l.split(' ')[0]]));
 
-async function savePrivate() {
+export async function savePrivate() {
   const u = priv();
   const blob = await encryptJSON(u.key, u.salt, u.data);
   store.set('private_' + S.me, blob);
@@ -27,6 +30,7 @@ async function savePrivate() {
       d.meals ??= DEFAULT_MEALS;
     }, {});
   }
+  publishShare(S.me, u.data);
 }
 
 const latest = arr => [...(arr || [])].sort((a, b) => a.d.localeCompare(b.d)).at(-1);
@@ -117,8 +121,14 @@ export function renderMe() {
       <div class="row gap wrap mt-s"><button class="btn primary" data-act="addMeasure" data-k="weights">+ Kaal</button><button class="btn" data-act="addMeasure" data-k="waist">+ Vööümbermõõt</button><button class="btn ghost small" data-act="showLog">Ajalugu</button></div>
       ${waistL ? `<div class="muted small mt-s">Vöö: ${num(waistL.v)} cm${waistF && waistF !== waistL ? ` (algus ${num(waistF.v)} cm, ${num(waistL.v - waistF.v)} cm)` : ''}</div>` : ''}</div>
 
+    <h3>📔 Enesetunde päevik</h3>
+    ${diaryCard()}
+
     <h3>🏋️ Trennikalender</h3>
     <div class="card">${calendarHtml(d.workouts || [])}</div>
+
+    <h3>🤝 Partneriga jagamine</h3>
+    ${shareSettingsCard()}
 
     <h3>💉 Wegovy</h3>
     <div class="card">
@@ -455,7 +465,8 @@ function mealsCard() {
         <select data-change="swipeRemDay"><option value="">väljas</option>${WD_LONG.map((w, i) => `<option value="${i}" ${sw?.weekday === i ? 'selected' : ''}>${w}</option>`).join('')}</select>
         <input type="time" value="${sw?.time || '11:00'}" data-change="swipeRemTime" ${sw ? '' : 'disabled'}></div>
         <div class="muted small">Sel päeval näitab äpp ka meeldetuletust vaates „Täna". Kalendrisse jõuab see pärast kalendrifaili uuesti lisamist.</div>`; })()}
-    </div>`;
+    </div>
+    ${pushCard()}`;
 }
 const updMeals = fn => store.update('person_' + S.me, d => { d.meals ??= structuredClone(personCfg(S.me).meals); fn(d.meals); }, {});
 on('mealSet', el => {

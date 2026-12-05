@@ -81,7 +81,7 @@ export function setSyncConfig(cfg) {
   }
 }
 
-async function rpc(fn, body) {
+export async function rpc(fn, body) {
   const cfg = syncConfig();
   const headers = { apikey: cfg.key, 'Content-Type': 'application/json' };
   if (cfg.key.startsWith('eyJ')) headers.Authorization = `Bearer ${cfg.key}`;

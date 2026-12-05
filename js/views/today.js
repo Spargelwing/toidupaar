@@ -1,6 +1,8 @@
 import * as store from '../store.js';
 import { S, on, actions, h, num, bar, openModal, closeModal, rerender, toast } from '../ui.js';
 import { recipeImg } from '../images.js';
+import { challengeCard, cheersBanner } from './challenges.js';
+import { entryFor, hardDay, MOODS, MOOD_L } from './diary.js';
 import { names, personCfg, nutr, allRecipes, recipeById, emptyN, addN, swipeReminder } from '../nutrition.js';
 import { dayMeals, today, addDays, fmtDateLong, getPlan, ranked, prefs, mondayOf, parseIso } from '../planner.js';
 
@@ -23,6 +25,18 @@ export function eatenTotals(p, date) {
   for (const m of dayMeals(p, date)) if (e[m.meal.id]) addN(t, m.n, e[m.meal.id]);
   for (const x of e.extra || []) addN(t, { k: x.k, p: x.p, c: x.c || 0, f: x.f || 0 });
   return t;
+}
+
+function feelCard() {
+  if (!S.unlocked[S.me]) return `<button class="card feelbtn" data-act="goTab" data-tab="mina">📔 Kuidas end täna tunned? <span class="muted small">Mina → päevik</span></button>`;
+  const e = entryFor(today());
+  if (!e) return `<div class="card center"><div class="small muted">📔 Kuidas end täna tunned?</div><div class="moodrow">${MOODS.map((m, i) => `<button class="moodbtn" data-act="diaryQuick" data-v="${i + 1}" aria-label="${MOOD_L[i]}">${m}</button>`).join('')}</div></div>`;
+  if (!hardDay(e)) return '';
+  const light = ['smuuti', 'skyr-mandlid', 'proteiinijook', 'riisikoogid-sink'].map(id => recipeById(id)).filter(Boolean);
+  return `<div class="card alert"><b>💚 Raske päev – võta rahulikult</b>
+    <div class="small mt-s">${e.sym?.includes('pea') ? '<b>Pearinglus:</b> istu maha ja söö kohe midagi väikest, valguga. ' : ''}Söö täna <b>pool portsjonit korraga, aga tihedamini</b> (iga 2–3 h). Vali kergemad toidud, väldi rasvast. Joo vett väikeste lonksudega.${e.nausea === 2 ? ' Iiveldusega aitavad külmad toidud (skyr, smuuti) sageli paremini kui soojad.' : ''}</div>
+    <div class="row gap wrap mt-s">${light.map(r => `<button class="btn small" data-act="quickEat" data-id="${r.id}">${r.emoji} ${h(r.name)}</button>`).join('')}</div>
+    <div class="muted small mt-s">Kui oksendad korduvalt, ei suuda juua või valu on tugev, võta ühendust arstiga.</div></div>`;
 }
 
 function swipeCard() {
@@ -78,7 +92,7 @@ export function renderToday() {
 
   return `<header class="vh"><h1>Tere, ${h(nm[p])}! 👋</h1></header>
     <div class="daynav"><button class="iconbtn" data-act="dayNav" data-d="-1">‹</button><b>${isToday ? 'Täna, ' : ''}${fmtDateLong(date)}</b><button class="iconbtn" data-act="dayNav" data-d="1">›</button></div>
-    ${isToday ? swipeCard() : ''}
+    ${isToday ? cheersBanner() + feelCard() + swipeCard() : ''}
     ${!cfg.configured ? `<div class="card info">⚙️ Kalorid ja valgu eesmärk on praegu üldised. Seadista oma profiil vahekaardil <b>Mina</b>, siis arvutab äpp portsjonid täpselt sinu järgi.</div>` : ''}
     ${overdue.length ? `<div class="card alert"><b>🍽 Söögikord jäi vahele!</b><br>Kui pea hakkab ringi käima, söö kohe midagi kerget ja valgurikast:
       <div class="row gap wrap mt-s">${['proteiinijook', 'skyr-mandlid', 'kohupiim-banaan', 'keedumunad'].map(id => recipeById(id)).filter(Boolean).map(r => `<button class="btn small" data-act="quickEat" data-id="${r.id}">${r.emoji} ${h(r.name)}</button>`).join('')}</div></div>` : ''}
@@ -91,6 +105,7 @@ export function renderToday() {
     ${meals.length ? `<div class="meals">${mealRows}</div>` : `<div class="card empty">Selle päeva jaoks pole veel plaani.<br><button class="btn primary mt" data-act="goTab" data-tab="plaan">📅 Koosta nädala plaan</button></div>`}
     ${extras ? `<h3>Lisaks söödud</h3><div class="card">${extras}</div>` : ''}
     <button class="btn block ghost mt" data-act="addExtra">+ Sõin midagi muud</button>
+    ${isToday ? challengeCard() : ''}
     <div class="card tip">💡 ${h(tip)}</div>`;
 }
 

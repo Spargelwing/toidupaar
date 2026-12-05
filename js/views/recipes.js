@@ -5,6 +5,7 @@ import { prefs, recipeVerdict, slotFactor, getPlan, fmtDate, scaledIngredients, 
 import { SECTIONS } from '../data/ingredients.js';
 import { suggestRecipe } from '../ai.js';
 import { importWebRecipes } from '../webrecipes.js';
+import { openCook } from './cook.js';
 import { recipeImg, imageDoc, setOwnPhoto, regenerate, removeImage, pending } from '../images.js';
 
 const FILTERS = [['all', 'Kõik'], ['prep', 'Meal prep'], ['hommik', 'Hommik'], ['snack', 'Snäkid'], ['match', '💞 Matchid'], ['web', '🌐 Internetist'], ['mine', 'Minu omad']];
@@ -96,7 +97,8 @@ function detailHtml(r, { preview = false } = {}) {
       <div class="muted small">✕ eemaldab koostisosa sellest retseptist. Toitained, portsjonid ja ostunimekiri arvutatakse kohe ümber.${r.override ? ' <button class="linkbtn" data-act="restoreRecipe" data-id="' + h(r.id) + '">↩️ Taasta algne retsept</button>' : ''}</div>`}
     <h3>Valmistamine</h3><ol class="steps">${r.steps.map(s => `<li>${h(s)}</li>`).join('')}</ol>
     <h3>Toitained (1 portsjon)</h3>${nutrTable(n)}
-    ${preview ? '' : `<div class="row gap wrap mt">
+    ${preview ? '' : `<button class="btn primary block mt" data-act="cookRecipe" data-id="${h(r.id)}">👩‍🍳 Küpsetusrežiim (${num(serv, serv % 1 ? 1 : 0)} portsj.)</button>
+      <div class="row gap wrap mt">
       ${getPlan() ? `<button class="btn" data-act="addToPlan" data-id="${h(r.id)}">📅 Pane plaani</button>` : ''}
       ${r.custom ? `<button class="btn" data-act="editRecipe" data-id="${h(r.id)}">✏️ Muuda</button>${r.override ? '' : `<button class="btn danger" data-act="deleteRecipe" data-id="${h(r.id)}">Kustuta</button>`}`
     : `<button class="btn ghost" data-act="copyRecipe" data-id="${h(r.id)}">Kopeeri ja muuda</button>`}</div>`}`;
@@ -436,3 +438,4 @@ on('recipeImgDel', el => {
   updateModal(detailHtml(r));
   rerender();
 });
+on('cookRecipe', el => { const r = recipeById(el.dataset.id); openCook([{ recipe: r, servings: S.ui.detailServ ?? r.s }], r.name); });
