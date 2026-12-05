@@ -52,7 +52,7 @@ export function pushCard() {
       <div class="row gap wrap mt-s"><button class="btn small" data-act="pushTest">Saada proovi-teavitus</button><button class="btn small ghost" data-act="pushOff">Lülita välja</button></div>`;
   }
   if (state === null) refreshPushState();
-  return `<div class="card"><b>🔔 Teavitused telefoni</b>${body}</div>`;
+  return `<div class="card pushcard"><b>🔔 Teavitused telefoni</b>${body}</div>`;
 }
 
 on('pushOn', async () => {
@@ -95,6 +95,6 @@ on('pushTest', async () => {
   try {
     const res = await fetch(`${cfg.url.replace(/\/$/, '')}/functions/v1/push`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ test: sub.endpoint }) });
     const j = await res.json().catch(() => ({}));
-    toast(j.ok ? 'Saadetud – vaata telefoni 🔔' : 'Server vastas: ' + (j.error || res.status), 4000);
+    toast(j.ok ? "Saadetud – vaata telefoni 🔔" : res.status === 404 && j.code === "NOT_FOUND" ? "Funktsiooni nimega push ei leitud Supabase'is" : "Server vastas: " + (j.error || j.message || res.status), 4500);
   } catch (e) { toast('Ei õnnestunud: ' + e.message); }
 });
