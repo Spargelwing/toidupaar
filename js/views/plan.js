@@ -7,6 +7,7 @@ import {
   MODES, planCost, cravings, optimizeBudget, minPossibleCost,
 } from '../planner.js';
 import { recipeCard } from './recipes.js';
+import { recipeImg } from '../images.js';
 
 const ORDER = ['hommik', 'louna', 'snack', 'ohtu'];
 
@@ -19,7 +20,7 @@ function sessionCard(s) {
     const r = recipeById(s.recipes[t]);
     const v = r ? recipeVerdict(r.id) : {};
     return `<div class="slot"><span class="stype">${MEAL_TYPES[t].replace(' (prep)', '')}</span>
-      ${r ? `<button class="slink" data-act="showRecipe" data-id="${h(r.id)}">${r.emoji} ${h(r.name)} ${v.match ? '💞' : ''}</button>` : '<span class="muted">—</span>'}
+      ${r ? `<button class="slink" data-act="showRecipe" data-id="${h(r.id)}">${recipeImg(r, 'sthumb rimg')} ${h(r.name)} ${v.match ? '💞' : ''}</button>` : '<span class="muted">—</span>'}
       <button class="iconbtn" data-act="swapSlot" data-s="${s.id}" data-t="${t}" aria-label="Vaheta">🔄</button></div>`;
   }).join('');
   return `<div class="card session">

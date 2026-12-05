@@ -1,5 +1,6 @@
 import * as store from '../store.js';
 import { S, on, actions, h, num, bar, openModal, closeModal, rerender, toast } from '../ui.js';
+import { recipeImg } from '../images.js';
 import { names, personCfg, nutr, allRecipes, recipeById, emptyN, addN, swipeReminder } from '../nutrition.js';
 import { dayMeals, today, addDays, fmtDateLong, getPlan, ranked, prefs, mondayOf, parseIso } from '../planner.js';
 
@@ -65,7 +66,7 @@ export function renderToday() {
       <div class="mtime">${h(m.meal.time)}</div>
       <div class="mbody" ${r ? `data-act="showRecipe" data-id="${h(r.id)}"` : ''}>
         <div class="mname">${h(m.meal.name)}${next === m ? ' <span class="badge">⏰ järgmine</span>' : ''}${late ? ' <span class="badge no">unustasid?</span>' : ''}</div>
-        ${r ? `<div class="mrec">${r.emoji} ${h(r.name)}</div>
+        ${r ? `<div class="mrec">${recipeImg(r, 'sthumb rimg')} ${h(r.name)}</div>
         <div class="mmeta">${num(m.factor, 2)} portsj. · ${num(m.n.k)} kcal · <b>${num(m.n.p)} g valku</b></div>` : '<div class="muted">Plaanis pole</div>'}
       </div>
       ${r ? `<div class="mbtns"><button class="eat ${val === 1 ? 'on' : ''}" data-act="eat" data-m="${m.meal.id}" data-v="1" aria-label="Söödud">✓</button>

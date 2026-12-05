@@ -13,9 +13,10 @@ export function recipeSchema(ingIds) {
   return {
     type: 'object',
     additionalProperties: false,
-    required: ['name', 'emoji', 'cat', 'eq', 't', 'a', 's', 'main', 'ing', 'steps', 'tags'],
+    required: ['name', 'name_en', 'emoji', 'cat', 'eq', 't', 'a', 's', 'main', 'ing', 'steps', 'tags'],
     properties: {
       name: { type: 'string' },
+      name_en: { type: 'string', description: 'short English description of the dish for a food photo' },
       emoji: { type: 'string' },
       cat: { type: 'array', items: { type: 'string', enum: ['prep', 'hommik', 'snack'] } },
       eq: { type: 'array', items: { type: 'string', enum: ['af', 'ahi', 'pliit', 'mikro'] } },
@@ -91,6 +92,7 @@ export async function suggestRecipe({ apiKey, wish = '', cat = 'prep' }) {
   if (!r.ing.length) throw new Error('AI vastus oli vigane, proovi uuesti.');
   r.cat = r.cat.length ? r.cat : [cat];
   r.s = Math.max(1, r.s || 1);
+  r.en = r.name_en; delete r.name_en;
   r.id = 'ai-' + Date.now().toString(36);
   r.custom = true;
   r.ai = true;

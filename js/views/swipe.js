@@ -4,6 +4,7 @@ import { allRecipes, allIngredients, nutr, ingMap, names, recipeById } from '../
 import { prefs, recipeVerdict, score, blockedBy, getPlan } from '../planner.js';
 import { SECTIONS } from '../data/ingredients.js';
 import { setRecipeRating, recipeCard, replaceInPlan } from './recipes.js';
+import { recipeImg } from '../images.js';
 
 const mode = () => S.ui.swipeMode || 'recipe';
 
@@ -25,7 +26,7 @@ function ingDeck() {
 function recipeFace(r) {
   const n = nutr(r, 1);
   const m = ingMap();
-  return `<div class="sem">${r.emoji || '🍽'}</div>
+  return `${recipeImg(r, 'simg rimg')}
     <div class="sname">${h(r.name)}</div>
     <div class="smeta">${r.cat.map(c => CAT[c]).join(' · ')} · ${r.t} min</div>
     <div class="smacros"><span class="pill kcal">${num(n.k)} kcal</span><span class="pill prot">${num(n.p)} g valku</span></div>

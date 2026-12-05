@@ -27,6 +27,7 @@ export function saveRecipesTool() {
         type: 'array',
         items: obj({
           name: { type: 'string' },
+          name_en: { type: 'string' },
           emoji: { type: 'string' },
           cat: { type: 'array', items: { type: 'string', enum: ['prep', 'hommik', 'snack'] } },
           eq: { type: 'array', items: { type: 'string', enum: ['af', 'ahi', 'pliit', 'mikro'] } },
@@ -107,7 +108,7 @@ export function saveRecipes(input, { tag = null } = {}) {
     const r = {
       id: (url ? 'web-' : 'ai-') + uid(), name, emoji: x.emoji || '🍽',
       cat: x.cat?.length ? x.cat : ['prep'], eq: x.eq || [], t: Math.max(1, x.t || 30), a: Math.max(1, Math.min(x.a || 15, x.t || 30)),
-      s: Math.max(1, Math.min(12, x.s || 4)), main: x.main || 'taimne', ing,
+      s: Math.max(1, Math.min(12, x.s || 4)), main: x.main || 'taimne', ing, en: String(x.name_en || '').slice(0, 160),
       steps: (x.steps || []).map(String).filter(Boolean).slice(0, 15),
       tags: [...new Set([...(x.tags || []), ...(tag ? [tag] : [])])].slice(0, 6),
       custom: true, ai: true, ...(url ? { web: true, src: { url, name: x.source_name || new URL(url).hostname } } : {}),
@@ -150,7 +151,7 @@ Nõuded:
 - Kirjuta nimi, sammud ja sildid eesti keeles, sammud omas sõnastuses ja lühidalt (mitte otse kopeeritud). Airfryeri puhul temperatuur ja aeg.
 - Ära lisa retsepte, mis juba olemas on: ${existing}
 - Kasuta olemasolevaid toiduaineid id järgi; uued (mida nimekirjas pole) lisa new_ingredients alla realistlike toitainetega 100 g kohta ja hinnaga €/kg.
-- t = kogu aeg min, a = aktiivne aeg min. emoji = üks sobiv emoji.
+- t = kogu aeg min, a = aktiivne aeg min. emoji = üks sobiv emoji. name_en = lühike ingliskeelne kirjeldus toidust (toidupildi jaoks).
 
 ${prefsText()}
 

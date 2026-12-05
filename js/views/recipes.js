@@ -5,6 +5,7 @@ import { prefs, recipeVerdict, slotFactor, getPlan, fmtDate, scaledIngredients, 
 import { SECTIONS } from '../data/ingredients.js';
 import { suggestRecipe } from '../ai.js';
 import { importWebRecipes } from '../webrecipes.js';
+import { recipeImg, imageDoc, setOwnPhoto, regenerate, removeImage, pending } from '../images.js';
 
 const FILTERS = [['all', 'Kõik'], ['prep', 'Meal prep'], ['hommik', 'Hommik'], ['snack', 'Snäkid'], ['match', '💞 Matchid'], ['web', '🌐 Internetist'], ['mine', 'Minu omad']];
 
@@ -28,7 +29,7 @@ export function recipeCard(r, extra = '') {
   const badge = v.match ? '<span class="badge match">💞 match</span>' : mine > 0 ? '<span class="badge">♥</span>' : mine === -1 ? '<span class="badge no">✕</span>' : '';
   const blocked = blockedBy(r).length ? '<span class="badge no">🚫</span>' : '';
   return `<button class="rcard" data-act="showRecipe" data-id="${h(r.id)}">
-    <span class="remoji">${r.emoji || '🍽'}</span>
+    ${recipeImg(r, 'remoji rimg')}
     <span class="rbody"><span class="rname">${h(r.name)} ${badge}${blocked}</span>
     <span class="rmeta">${num(n.k)} kcal · ${num(n.p)} g valku · ${r.t} min ${r.eq.map(e => EQ[e]?.split(' ')[0] || '').join('')}</span>${extra}</span>
   </button>`;
@@ -77,7 +78,10 @@ function detailHtml(r, { preview = false } = {}) {
       <button class="rbtn yes ${mine === 1 ? 'on' : ''}" data-act="rateRecipe" data-id="${h(r.id)}" data-v="1">♥ Jah</button>
       <button class="rbtn star ${mine === 2 ? 'on' : ''}" data-act="rateRecipe" data-id="${h(r.id)}" data-v="2">⭐ Väga hea</button></div>
       ${v.match ? '<div class="matchline">💞 Mõlemale meeldib!</div>' : ''}`;
-  return `<div class="dhead"><div class="demoji">${r.emoji || '🍽'}</div><h2>${h(r.name)}</h2>
+  const imd = preview ? null : imageDoc(r.id);
+  return `<div class="dhead">${preview ? `<div class="demoji">${r.emoji || '🍽'}</div>` : recipeImg(r, 'dimg rimg')}
+    ${preview ? '' : `<div class="imgbtns"><label class="linkbtn small">📷 Oma pilt<input type="file" accept="image/*" hidden data-change="recipePhoto" data-id="${h(r.id)}"></label> · <button class="linkbtn small" data-act="recipeRegen" data-id="${h(r.id)}">🎨 Uus AI-pilt</button>${imd?.d ? ` · <button class="linkbtn small" data-act="recipeImgDel" data-id="${h(r.id)}">eemalda</button>` : ''}${imd?.own ? '' : ' <span class="muted small">(AI-pilt, võib erineda)</span>'}</div>`}
+    <h2>${h(r.name)}</h2>
     <div class="dmeta">${r.cat.map(c => CAT[c]).join(' · ')} · ${r.t} min (aktiivselt ${r.a}) · ${r.eq.map(e => EQ[e]).join(', ') || 'ei vaja kuumutamist'}</div>
     ${r.src ? `<div class="small mt-s">🌐 Allikas: <a href="${h(r.src.url)}" target="_blank" rel="noopener noreferrer">${h(r.src.name)}</a> <span class="muted">(kohandatud)</span></div>` : ''}
     ${r.tags?.length ? `<div class="tags">${r.tags.map(t => `<span class="tag">${h(t)}</span>`).join('')}</div>` : ''}</div>
@@ -409,3 +413,26 @@ on('webImport', () => {
   });
 });
 on('goSwipe', () => { closeModal(); S.ui.swipeMode = 'recipe'; S.tab = 'swipe'; location.hash = 'swipe'; rerender(); });
+
+// ---------- pildid ----------
+on('recipePhoto', async el => {
+  const f = el.files?.[0];
+  if (!f) return;
+  const r = recipeById(el.dataset.id);
+  toast('Salvestan pilti…');
+  await setOwnPhoto(r, f);
+  updateModal(detailHtml(r));
+  rerender();
+});
+on('recipeRegen', el => {
+  const r = recipeById(el.dataset.id);
+  if (pending(r.id)) return toast('Pilt on juba järjekorras…');
+  regenerate(r);
+  toast('Teen uue pildi. Tasuta generaator lubab 1 pildi ~45 s kohta, seega võib minna kuni minut.', 4500);
+});
+on('recipeImgDel', el => {
+  const r = recipeById(el.dataset.id);
+  removeImage(r);
+  updateModal(detailHtml(r));
+  rerender();
+});

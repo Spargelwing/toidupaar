@@ -95,13 +95,13 @@ async function tx(mode, fn) {
   });
 }
 
-export async function compressImage(file, max = 1000) {
+export async function compressImage(file, max = 1000, q = 0.8) {
   const bmp = await createImageBitmap(file);
   const sc = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
   c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.8);
+  return c.toDataURL('image/jpeg', q);
 }
 
 export async function savePhoto(person, date, dataUrl, key, salt) {
