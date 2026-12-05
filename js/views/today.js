@@ -1,0 +1,130 @@
+import * as store from '../store.js';
+import { S, on, actions, h, num, bar, openModal, closeModal, rerender, toast } from '../ui.js';
+import { names, personCfg, nutr, allRecipes, recipeById, emptyN, addN } from '../nutrition.js';
+import { dayMeals, today, addDays, fmtDateLong, getPlan, ranked } from '../planner.js';
+
+const TIPS = [
+  'Söö valk esimesena – nii saad selle kätte ka siis, kui kõht kiiresti täis saab.',
+  'Väiksemad ja sagedasemad söögikorrad sobivad Wegovyga paremini kui 2 suurt.',
+  'Joo päevas vähemalt 2–2,5 l vett. Janu ajab kergesti segi näljaga ja süstimisega võib tekkida kõhukinnisus.',
+  'Kui isu pole, on proteiinijook või skyr parem kui vahele jätmine.',
+  'Rasvane ja praetud toit võib iiveldust süvendada. Vali pigem airfryer või ahi.',
+  'Pearinglus tühja kõhuga on märk, et vaja süüa. Ära oota, kuni nälg tuleb.',
+  'Jõutrenn 2–3 korda nädalas koos piisava valguga aitab hoida lihasmassi.',
+  'Söö aeglaselt ja lõpeta enne, kui tunned end täis. Ülesöömine tekitab Wegovyga ebamugavust.',
+];
+
+function eatenDoc(p) { return store.get('eaten_' + p, {}); }
+
+export function eatenTotals(p, date) {
+  const e = eatenDoc(p)[date] || {};
+  const t = emptyN();
+  for (const m of dayMeals(p, date)) if (e[m.meal.id]) addN(t, m.n, e[m.meal.id]);
+  for (const x of e.extra || []) addN(t, { k: x.k, p: x.p, c: x.c || 0, f: x.f || 0 });
+  return t;
+}
+
+const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const minutes = hm => { const [a, b] = hm.split(':').map(Number); return a * 60 + b; };
+
+export function renderToday() {
+  const p = S.me;
+  const nm = names();
+  const cfg = personCfg(p);
+  const date = S.ui.todayDate || today();
+  const isToday = date === today();
+  const meals = dayMeals(p, date);
+  const e = eatenDoc(p)[date] || {};
+  const tot = eatenTotals(p, date);
+  const planned = meals.reduce((t, m) => addN(t, m.n), emptyN());
+  const nowM = minutes(nowHM());
+  const next = isToday ? meals.find(m => !e[m.meal.id] && minutes(m.meal.time) >= nowM - 30) : null;
+  const overdue = isToday ? meals.filter(m => !e[m.meal.id] && nowM - minutes(m.meal.time) > 60) : [];
+  const tip = TIPS[(new Date(date).getDate()) % TIPS.length];
+
+  const mealRows = meals.map(m => {
+    const val = e[m.meal.id];
+    const late = overdue.includes(m);
+    const r = m.recipe;
+    return `<div class="meal ${val ? 'done' : ''} ${next === m ? 'next' : ''} ${late ? 'late' : ''}">
+      <div class="mtime">${h(m.meal.time)}</div>
+      <div class="mbody" ${r ? `data-act="showRecipe" data-id="${h(r.id)}"` : ''}>
+        <div class="mname">${h(m.meal.name)}${next === m ? ' <span class="badge">⏰ järgmine</span>' : ''}${late ? ' <span class="badge no">unustasid?</span>' : ''}</div>
+        ${r ? `<div class="mrec">${r.emoji} ${h(r.name)}</div>
+        <div class="mmeta">${num(m.factor, 2)} portsj. · ${num(m.n.k)} kcal · <b>${num(m.n.p)} g valku</b></div>` : '<div class="muted">Plaanis pole</div>'}
+      </div>
+      ${r ? `<div class="mbtns"><button class="eat ${val === 1 ? 'on' : ''}" data-act="eat" data-m="${m.meal.id}" data-v="1" aria-label="Söödud">✓</button>
+        <button class="eat half ${val === 0.5 ? 'on' : ''}" data-act="eat" data-m="${m.meal.id}" data-v="0.5" aria-label="Pool">½</button></div>` : ''}
+    </div>`;
+  }).join('');
+
+  const extras = (e.extra || []).map((x, i) => `<div class="extra"><span>${h(x.n)}</span><span class="muted">${num(x.k)} kcal · ${num(x.p)} g valku</span><button class="iconbtn" data-act="delExtra" data-i="${i}">✕</button></div>`).join('');
+
+  return `<header class="vh"><h1>Tere, ${h(nm[p])}! 👋</h1></header>
+    <div class="daynav"><button class="iconbtn" data-act="dayNav" data-d="-1">‹</button><b>${isToday ? 'Täna, ' : ''}${fmtDateLong(date)}</b><button class="iconbtn" data-act="dayNav" data-d="1">›</button></div>
+    ${!cfg.configured ? `<div class="card info">⚙️ Kalorid ja valgu eesmärk on praegu üldised. Seadista oma profiil vahekaardil <b>Mina</b>, siis arvutab äpp portsjonid täpselt sinu järgi.</div>` : ''}
+    ${overdue.length ? `<div class="card alert"><b>🍽 Söögikord jäi vahele!</b><br>Kui pea hakkab ringi käima, söö kohe midagi kerget ja valgurikast:
+      <div class="row gap wrap mt-s">${['proteiinijook', 'skyr-mandlid', 'kohupiim-banaan', 'keedumunad'].map(id => recipeById(id)).filter(Boolean).map(r => `<button class="btn small" data-act="quickEat" data-id="${r.id}">${r.emoji} ${h(r.name)}</button>`).join('')}</div></div>` : ''}
+    <div class="card">
+      ${bar(tot.k, cfg.kcal, 'Kalorid', 'kcal', 'kcal')}
+      ${bar(tot.p, cfg.protein, 'Valk', 'g', 'prot')}
+      ${bar(tot.c, cfg.carbs, 'Süsivesikud', 'g', 'carb')}
+      ${meals.length ? `<div class="muted small mt-s">Plaani järgi tuleb täna ${num(planned.k)} kcal ja ${num(planned.p)} g valku.</div>` : ''}
+    </div>
+    ${meals.length ? `<div class="meals">${mealRows}</div>` : `<div class="card empty">Selle päeva jaoks pole veel plaani.<br><button class="btn primary mt" data-act="goTab" data-tab="plaan">📅 Koosta nädala plaan</button></div>`}
+    ${extras ? `<h3>Lisaks söödud</h3><div class="card">${extras}</div>` : ''}
+    <button class="btn block ghost mt" data-act="addExtra">+ Sõin midagi muud</button>
+    <div class="card tip">💡 ${h(tip)}</div>`;
+}
+
+on('dayNav', el => { S.ui.todayDate = addDays(S.ui.todayDate || today(), Number(el.dataset.d)); rerender(); });
+
+on('eat', el => {
+  const date = S.ui.todayDate || today();
+  const v = Number(el.dataset.v);
+  store.update('eaten_' + S.me, d => {
+    d[date] ??= {};
+    if (d[date][el.dataset.m] === v) delete d[date][el.dataset.m]; else d[date][el.dataset.m] = v;
+    // vanad päevad (>90 päeva) minema
+    for (const k of Object.keys(d)) if (k < addDays(today(), -90)) delete d[k];
+  }, {});
+  rerender();
+});
+
+function addExtraEntry(x) {
+  const date = S.ui.todayDate || today();
+  store.update('eaten_' + S.me, d => { d[date] ??= {}; (d[date].extra ??= []).push(x); }, {});
+}
+
+on('quickEat', el => {
+  const r = recipeById(el.dataset.id);
+  const n = nutr(r, 1);
+  addExtraEntry({ n: r.name, k: Math.round(n.k), p: Math.round(n.p), c: Math.round(n.c), f: Math.round(n.f) });
+  toast('Hästi! Lisatud ✓');
+  rerender();
+});
+
+on('delExtra', el => {
+  const date = S.ui.todayDate || today();
+  store.update('eaten_' + S.me, d => { d[date].extra.splice(Number(el.dataset.i), 1); }, {});
+  rerender();
+});
+
+on('addExtra', () => {
+  const snacks = ranked('snack').concat(ranked('hommik')).slice(0, 12);
+  const body = openModal(`<h2>Sõin midagi muud</h2>
+    <h3>Kiirvalik (1 portsjon)</h3>
+    <div class="list">${snacks.map(r => { const n = nutr(r, 1); return `<button class="rcard compact" data-act="quickEatClose" data-id="${r.id}"><span class="remoji">${r.emoji}</span><span class="rbody"><span class="rname">${h(r.name)}</span><span class="rmeta">${num(n.k)} kcal · ${num(n.p)} g valku</span></span></button>`; }).join('')}</div>
+    <h3>Või sisesta käsitsi</h3>
+    <form class="form" id="extra-form"><label>Mis?<input name="n" required placeholder="nt kohvikus wrap"></label>
+    <div class="row gap"><label>kcal<input type="number" name="k" required></label><label>Valk g<input type="number" name="p" value="0"></label></div>
+    <button class="btn primary block">Lisa</button></form>`);
+  body.querySelector('#extra-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    addExtraEntry({ n: fd.get('n'), k: Number(fd.get('k')) || 0, p: Number(fd.get('p')) || 0 });
+    closeModal();
+    rerender();
+  });
+});
+on('quickEatClose', el => { closeModal(); actions.quickEat(el); });
