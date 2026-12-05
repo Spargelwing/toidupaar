@@ -93,7 +93,7 @@ on('pushTest', async () => {
   if (!sub) return toast('Telefon pole registreeritud');
   const cfg = store.syncConfig();
   try {
-    const res = await fetch(`${cfg.url.replace(/\/$/, '')}/functions/v1/push`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ test: sub.endpoint }) });
+    const res = await fetch(`${cfg.url.replace(/\/$/, '')}/functions/v1/push`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ test: sub.endpoint }) });
     const j = await res.json().catch(() => ({}));
     toast(j.ok ? "Saadetud – vaata telefoni 🔔" : res.status === 404 && j.code === "NOT_FOUND" ? "Funktsiooni nimega push ei leitud Supabase'is" : "Server vastas: " + (j.error || j.message || res.status), 4500);
   } catch (e) { toast('Ei õnnestunud: ' + e.message); }

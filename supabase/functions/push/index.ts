@@ -102,15 +102,19 @@ async function handle(row: any, d: Record<string, any>, now: ReturnType<typeof n
   return n;
 }
 
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type, apikey, authorization, x-client-info' };
+const json = (o: unknown, status = 200) => Response.json(o, { status, headers: CORS });
+
 Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   let body: any = {};
   try { body = await req.json(); } catch (_) { /* tühi */ }
   // test: üks teavitus kohe ühele telefonile
   if (body.test) {
     const { data: row } = await db.from('mp_push').select('*').eq('endpoint', body.test).maybeSingle();
-    if (!row) return Response.json({ ok: false, error: 'not subscribed' }, { status: 404 });
+    if (!row) return json({ ok: false, error: 'not subscribed' }, 404);
     const ok = await send(row, 'test|' + Date.now(), { title: '🔔 Teavitused töötavad!', body: 'Nii annab Toidupaar märku, kui söögikord on märkimata.', tag: 'test' });
-    return Response.json({ ok: ok === 1 });
+    return json({ ok: ok === 1 });
   }
   const now = nowTallinn();
   const { data: subs } = await db.from('mp_push').select('*');
@@ -123,5 +127,5 @@ Deno.serve(async req => {
   }
   // vana logi minema
   if (now.min % 60 < 5) await db.from('mp_push_log').delete().lt('t', new Date(Date.now() - 3 * 86400000).toISOString());
-  return Response.json({ ok: true, subs: subs?.length || 0, sent, now });
+  return json({ ok: true, subs: subs?.length || 0, sent, now });
 });
