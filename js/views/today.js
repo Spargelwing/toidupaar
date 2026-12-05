@@ -1,7 +1,7 @@
 import * as store from '../store.js';
 import { S, on, actions, h, num, bar, openModal, closeModal, rerender, toast } from '../ui.js';
-import { names, personCfg, nutr, allRecipes, recipeById, emptyN, addN } from '../nutrition.js';
-import { dayMeals, today, addDays, fmtDateLong, getPlan, ranked } from '../planner.js';
+import { names, personCfg, nutr, allRecipes, recipeById, emptyN, addN, swipeReminder } from '../nutrition.js';
+import { dayMeals, today, addDays, fmtDateLong, getPlan, ranked, prefs, mondayOf, parseIso } from '../planner.js';
 
 const TIPS = [
   'Söö valk esimesena – nii saad selle kätte ka siis, kui kõht kiiresti täis saab.',
@@ -22,6 +22,21 @@ export function eatenTotals(p, date) {
   for (const m of dayMeals(p, date)) if (e[m.meal.id]) addN(t, m.n, e[m.meal.id]);
   for (const x of e.extra || []) addN(t, { k: x.k, p: x.p, c: x.c || 0, f: x.f || 0 });
   return t;
+}
+
+function swipeCard() {
+  const t = today();
+  const sw = swipeReminder(S.me);
+  const plan = getPlan();
+  const tomorrowPrep = plan?.sessions.some(s => s.prepDate === addDays(t, 1));
+  const isDay = sw && parseIso(t).getDay() === sw.weekday;
+  if (!isDay && !tomorrowPrep) return '';
+  const unrated = allRecipes().filter(r => prefs(S.me).recipe[r.id] === undefined).length;
+  const nextWeek = addDays(mondayOf(t), 7);
+  const needPlan = !plan || plan.weekStart < nextWeek && isDay;
+  return `<div class="card info"><b>🔔 Homme on prep!</b><br>${unrated ? `Tee oma swipe'id: <b>${unrated}</b> retsepti ootab hindamist.` : 'Kõik retseptid on hinnatud. 👍'}
+    ${needPlan ? 'Siis koosta järgmise nädala plaan ja vaata ostunimekirja.' : ''}
+    <div class="row gap wrap mt-s"><button class="btn small primary" data-act="goTab" data-tab="swipe">💞 Swipe</button>${needPlan ? '<button class="btn small" data-act="goTab" data-tab="plaan">📅 Plaan</button>' : '<button class="btn small" data-act="goTab" data-tab="ostud">🛒 Ostud</button>'}</div></div>`;
 }
 
 const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -62,6 +77,7 @@ export function renderToday() {
 
   return `<header class="vh"><h1>Tere, ${h(nm[p])}! 👋</h1></header>
     <div class="daynav"><button class="iconbtn" data-act="dayNav" data-d="-1">‹</button><b>${isToday ? 'Täna, ' : ''}${fmtDateLong(date)}</b><button class="iconbtn" data-act="dayNav" data-d="1">›</button></div>
+    ${isToday ? swipeCard() : ''}
     ${!cfg.configured ? `<div class="card info">⚙️ Kalorid ja valgu eesmärk on praegu üldised. Seadista oma profiil vahekaardil <b>Mina</b>, siis arvutab äpp portsjonid täpselt sinu järgi.</div>` : ''}
     ${overdue.length ? `<div class="card alert"><b>🍽 Söögikord jäi vahele!</b><br>Kui pea hakkab ringi käima, söö kohe midagi kerget ja valgurikast:
       <div class="row gap wrap mt-s">${['proteiinijook', 'skyr-mandlid', 'kohupiim-banaan', 'keedumunad'].map(id => recipeById(id)).filter(Boolean).map(r => `<button class="btn small" data-act="quickEat" data-id="${r.id}">${r.emoji} ${h(r.name)}</button>`).join('')}</div></div>` : ''}

@@ -5,7 +5,7 @@ import { encryptJSON, decryptJSON } from './crypto.js';
 const icsEsc = s => String(s).replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
 const stamp = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 
-export function buildIcs({ meals, injection, name }) {
+export function buildIcs({ meals, injection, swipe, name, url }) {
   const now = new Date();
   const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   const ev = [];
@@ -39,6 +39,26 @@ export function buildIcs({ meals, injection, name }) {
       `RRULE:FREQ=WEEKLY;BYDAY=${days[injection.weekday]}`,
       `SUMMARY:${icsEsc('💉 Süstipäev')}`,
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', 'DESCRIPTION:Süstipäev', 'END:VALARM',
+      'END:VEVENT',
+    ].join('\r\n'));
+  }
+  if (swipe) {
+    const days = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+    const d = new Date(now);
+    while (d.getDay() !== swipe.weekday) d.setDate(d.getDate() + 1);
+    const y = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    const [hh, mm] = (swipe.time || '11:00').split(':');
+    ev.push([
+      'BEGIN:VEVENT',
+      `UID:toidupaar-${name}-swipe@toidupaar`,
+      `DTSTAMP:${stamp(now)}`,
+      `DTSTART:${y}T${hh}${mm}00`,
+      'DURATION:PT10M',
+      `RRULE:FREQ=WEEKLY;BYDAY=${days[swipe.weekday]}`,
+      `SUMMARY:${icsEsc('💞 Homme on prep: tee swipe\'id!')}`,
+      `DESCRIPTION:${icsEsc('Ava Toidupaar → Swipe ja hinda uusi retsepte, siis koosta järgmise nädala plaan ja vaata ostunimekirja.' + (url ? '\n' + url : ''))}`,
+      ...(url ? [`URL:${url}`] : []),
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', 'DESCRIPTION:Tee swipe\'id', 'END:VALARM',
       'END:VEVENT',
     ].join('\r\n'));
   }

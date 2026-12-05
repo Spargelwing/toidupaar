@@ -1,7 +1,7 @@
 import * as store from '../store.js';
 import { S, on, h, num, openModal, updateModal, closeModal, rerender, toast, confirmBox } from '../ui.js';
-import { names, personCfg, calcTargets, ACTIVITY, MEAL_TYPES, DEFAULT_MEALS } from '../nutrition.js';
-import { today, fmtDate, addDays, WD_LONG, parseIso } from '../planner.js';
+import { names, personCfg, calcTargets, ACTIVITY, MEAL_TYPES, DEFAULT_MEALS, swipeReminder } from '../nutrition.js';
+import { today, fmtDate, addDays, WD_LONG, parseIso, mondayOf } from '../planner.js';
 import { deriveKey, encryptJSON, decryptJSON, randomSalt } from '../crypto.js';
 import { lineChart, buildIcs, shareOrDownload, compressImage, savePhoto, listPhotos, photoUrl, deletePhoto, deleteAllPhotos } from '../extras.js';
 
@@ -9,7 +9,9 @@ const DOSES = ['0,25 mg', '0,5 mg', '1 mg', '1,7 mg', '2,4 mg', '7,2 mg'];
 const SITES = ['kõht', 'reis', 'õlavars'];
 
 const priv = () => S.unlocked[S.me];
-const blankData = () => ({ profile: {}, weights: [], waist: [], injections: [], injDay: null });
+const blankData = () => ({ profile: {}, weights: [], waist: [], injections: [], injDay: null, workouts: [] });
+const WTYPES = [['jous', '🏋️ Jõusaal'], ['kond', '🚶 Kõnd'], ['jooks', '🏃 Jooks'], ['ratas', '🚴 Ratas'], ['ujumine', '🏊 Ujumine'], ['muu', '⚡ Muu']];
+const WICON = Object.fromEntries(WTYPES.map(([k, l]) => [k, l.split(' ')[0]]));
 
 async function savePrivate() {
   const u = priv();
@@ -115,6 +117,9 @@ export function renderMe() {
       <div class="row gap wrap mt-s"><button class="btn primary" data-act="addMeasure" data-k="weights">+ Kaal</button><button class="btn" data-act="addMeasure" data-k="waist">+ Vööümbermõõt</button><button class="btn ghost small" data-act="showLog">Ajalugu</button></div>
       ${waistL ? `<div class="muted small mt-s">Vöö: ${num(waistL.v)} cm${waistF && waistF !== waistL ? ` (algus ${num(waistF.v)} cm, ${num(waistL.v - waistF.v)} cm)` : ''}</div>` : ''}</div>
 
+    <h3>🏋️ Trennikalender</h3>
+    <div class="card">${calendarHtml(d.workouts || [])}</div>
+
     <h3>💉 Wegovy</h3>
     <div class="card">
       ${lastInj ? `<div>Viimane süst: <b>${fmtDate(lastInj.d)}</b>, ${h(lastInj.dose)} (${h(lastInj.site || '')})</div>
@@ -131,8 +136,9 @@ export function renderMe() {
     <h3>🎯 Sinu päevaeesmärgid</h3>
     <div class="card">
       <div class="targets"><div><b>${t.kcal}</b><span>kcal</span></div><div><b>${t.protein} g</b><span>valku</span></div><div><b>${t.carbs} g</b><span>süsivesikuid</span></div><div><b>${t.fat} g</b><span>rasva</span></div></div>
+      ${t.manual ? `<div class="small mt-s"><span class="badge">✍️ käsitsi määratud</span> Automaatne arvutus oleks ${t.autoKcal} kcal / ${t.autoProtein} g valku.</div>` : ''}
       <div class="muted small mt-s">Põhiainevahetus ~${t.bmr} kcal, kulu ~${t.tdee} kcal päevas. Valk ${pr.proteinFactor || 1.5} g × ${t.adj} kg (kohandatud kehakaal). Arvutused on hinnangulised. Pea nõu oma arsti või toitumisnõustajaga, eriti Wegovy kasutamise ajal.</div>
-      <button class="btn small mt-s" data-act="editProfile">Muuda profiili</button></div>
+      <div class="row gap wrap mt-s"><button class="btn small" data-act="editProfile">Muuda profiili</button><button class="btn small" data-act="editTargets">✍️ Määra ise kcal / valk</button></div></div>
     ${mealsCard()}
     <details class="card"><summary>🔐 Turvalisus</summary>
       <div class="row gap wrap mt-s"><button class="btn small" data-act="changePin">Muuda PIN-i</button><button class="btn small danger" data-act="forgotPin">Kustuta progressi andmed</button></div></details>`;
@@ -186,6 +192,39 @@ on('editProfile', () => {
   body.querySelector('#profile-form').addEventListener('submit', onProfileSubmit);
 });
 
+on('editTargets', () => {
+  const pr = priv().data.profile;
+  const t = calcTargets(pr, latest(priv().data.weights)?.v || pr.startWeight);
+  const body = openModal(`<h2>✍️ Oma eesmärgid</h2>
+    <p class="muted small">Jäta väli tühjaks, et kasutada automaatset arvutust (${t.autoKcal} kcal / ${t.autoProtein} g). Rasv arvutatakse 30% kaloritest, süsivesikud ülejäänust. Portsjonid arvutatakse kohe ümber.</p>
+    <form class="form" id="tg-form">
+      <div class="row gap"><label>Kalorid päevas<input type="number" inputmode="numeric" name="k" value="${pr.manualKcal || ''}" placeholder="${t.autoKcal}"></label>
+      <label>Valk g päevas<input type="number" inputmode="numeric" name="p" value="${pr.manualProtein || ''}" placeholder="${t.autoProtein}"></label></div>
+      <button class="btn primary block">Salvesta</button>
+      ${t.manual ? '<button type="button" class="btn ghost block" data-act="resetTargets">Tagasi automaatseks</button>' : ''}
+    </form>`, { cls: 'small' });
+  body.querySelector('#tg-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const k = Number(fd.get('k')) || null, p = Number(fd.get('p')) || null;
+    if (k && (k < 1000 || k > 5000)) return toast('Kalorid peaksid olema 1000–5000 vahel');
+    if (p && (p < 40 || p > 350)) return toast('Valk peaks olema 40–350 g vahel');
+    pr.manualKcal = k; pr.manualProtein = p;
+    await savePrivate();
+    closeModal();
+    toast('Eesmärgid salvestatud ✓');
+    rerender();
+  });
+});
+on('resetTargets', async () => {
+  const pr = priv().data.profile;
+  pr.manualKcal = null; pr.manualProtein = null;
+  await savePrivate();
+  closeModal();
+  toast('Tagasi automaatsel arvutusel');
+  rerender();
+});
+
 // ---------- mõõtmised ----------
 on('addMeasure', el => {
   const k = el.dataset.k;
@@ -222,6 +261,90 @@ on('delMeasure', async el => {
   arr.splice(arr.findIndex(x => x.d === el.dataset.d), 1);
   await savePrivate();
   updateModal(logHtml());
+  rerender();
+});
+
+// ---------- trennikalender ----------
+function calendarHtml(ws) {
+  const base = S.ui.calMonth || today().slice(0, 7);
+  const [y, m] = base.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const daysIn = new Date(y, m, 0).getDate();
+  const lead = (first.getDay() + 6) % 7;
+  const byDay = Object.fromEntries(ws.map(w => [w.d, w]));
+  const t = today();
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push('<span></span>');
+  for (let d = 1; d <= daysIn; d++) {
+    const ds = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const w = byDay[ds];
+    cells.push(`<button class="cday ${w ? 'on' : ''} ${ds === t ? 'today' : ''}" data-act="workoutDay" data-d="${ds}"><span>${d}</span>${w ? `<i>${(w.types || []).map(k => WICON[k] || '✓').join('') || '✓'}</i>` : ''}</button>`);
+  }
+  const mon = mondayOf(t);
+  const week = ws.filter(w => w.d >= mon && w.d <= addDays(mon, 6)).length;
+  const month = ws.filter(w => w.d.startsWith(base)).length;
+  const monthName = first.toLocaleDateString('et-EE', { month: 'long', year: 'numeric' });
+  // järjestikused nädalad vähemalt ühe trenniga
+  const hasW = wk => ws.some(w => w.d >= wk && w.d <= addDays(wk, 6));
+  let streak = 0;
+  let wk = hasW(mon) ? mon : addDays(mon, -7);
+  while (hasW(wk) && streak < 520) { streak++; wk = addDays(wk, -7); }
+  return `<div class="calnav"><button class="iconbtn" data-act="calNav" data-d="-1">‹</button><b>${monthName}</b><button class="iconbtn" data-act="calNav" data-d="1">›</button></div>
+    <div class="cal">${['E', 'T', 'K', 'N', 'R', 'L', 'P'].map(x => `<span class="cwd">${x}</span>`).join('')}${cells.join('')}</div>
+    <div class="row gap wrap mt-s" style="justify-content:space-between;align-items:center"><span class="small">See nädal: <b>${week}</b> · see kuu: <b>${month}</b>${streak > 1 ? ` · 🔥 ${streak} nädalat järjest` : ''}</span>
+    <button class="btn small primary" data-act="workoutDay" data-d="${t}">+ Täna trenn</button></div>`;
+}
+on('calNav', el => {
+  const [y, m] = (S.ui.calMonth || today().slice(0, 7)).split('-').map(Number);
+  const d = new Date(y, m - 1 + Number(el.dataset.d), 1);
+  S.ui.calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  rerender();
+});
+function workoutHtml(ds) {
+  const w = (priv().data.workouts || []).find(x => x.d === ds) || { d: ds, types: [], min: null, note: '' };
+  S.ui.wDraft ??= structuredClone(w);
+  const dr = S.ui.wDraft;
+  return `<h2>🏋️ ${fmtDate(ds)}</h2>
+    <div class="chips">${WTYPES.map(([k, l]) => `<button class="chip ${dr.types.includes(k) ? 'on' : ''}" data-act="wType" data-k="${k}" data-d="${ds}">${l}</button>`).join('')}</div>
+    <form class="form mt-s" id="w-form"><div class="row gap"><label>Kestus (min)<input type="number" name="min" inputmode="numeric" value="${dr.min || ''}"></label><label class="grow">Märkus<input name="note" value="${h(dr.note || '')}"></label></div>
+    <button class="btn primary block">Salvesta</button>
+    ${(priv().data.workouts || []).some(x => x.d === ds) ? `<button type="button" class="btn ghost block" data-act="wDel" data-d="${ds}">Eemalda trenn</button>` : ''}</form>`;
+}
+function mountWorkout(body, ds) {
+  body.querySelector('#w-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const dr = { ...S.ui.wDraft, min: Number(fd.get('min')) || null, note: fd.get('note').trim() };
+    if (!dr.types.length) dr.types = ['muu'];
+    const arr = (priv().data.workouts ??= []);
+    const i = arr.findIndex(x => x.d === ds);
+    if (i >= 0) arr[i] = dr; else arr.push(dr);
+    await savePrivate();
+    S.ui.wDraft = null;
+    closeModal();
+    toast('Trenn märgitud 💪');
+    rerender();
+  });
+}
+on('workoutDay', el => {
+  S.ui.wDraft = null;
+  const body = openModal(workoutHtml(el.dataset.d), { cls: 'small', onClose: () => { S.ui.wDraft = null; } });
+  mountWorkout(body, el.dataset.d);
+});
+on('wType', el => {
+  const dr = S.ui.wDraft;
+  const k = el.dataset.k;
+  dr.types = dr.types.includes(k) ? dr.types.filter(x => x !== k) : [...dr.types, k];
+  const form = document.getElementById('w-form');
+  if (form) { dr.min = Number(form.min.value) || null; dr.note = form.note.value; }
+  updateModal(workoutHtml(el.dataset.d));
+  mountWorkout(document.querySelector('.modal-wrap:last-child .modal-body'), el.dataset.d);
+});
+on('wDel', async el => {
+  priv().data.workouts = (priv().data.workouts || []).filter(x => x.d !== el.dataset.d);
+  await savePrivate();
+  S.ui.wDraft = null;
+  closeModal();
   rerender();
 });
 
@@ -328,6 +451,10 @@ function mealsCard() {
         Äpp teeb kalendrifaili, kus iga söögikord kordub iga päev koos teavitusega. iPhone'is vajuta <b>Jaga → Kalender</b> või ava fail ja vali <b>Lisa kõik</b>. Kui muudad kellaaegu, kustuta vanad sündmused ja lisa uuesti.
         ${(() => { const inj = store.get('injday_' + S.me); return `<br><br>Süstipäev: <select data-change="injDay"><option value="">—</option>${WD_LONG.map((w, i) => `<option value="${i}" ${inj?.weekday === i ? 'selected' : ''}>${w}</option>`).join('')}</select> (lisatakse samasse faili)`; })()}
       </div></details>
+      ${(() => { const sw = swipeReminder(S.me); return `<div class="small mt-s">💞 Swipe'i meeldetuletus (päev enne prepi):
+        <select data-change="swipeRemDay"><option value="">väljas</option>${WD_LONG.map((w, i) => `<option value="${i}" ${sw?.weekday === i ? 'selected' : ''}>${w}</option>`).join('')}</select>
+        <input type="time" value="${sw?.time || '11:00'}" data-change="swipeRemTime" ${sw ? '' : 'disabled'}></div>
+        <div class="muted small">Sel päeval näitab äpp ka meeldetuletust vaates „Täna". Kalendrisse jõuab see pärast kalendrifaili uuesti lisamist.</div>`; })()}
     </div>`;
 }
 const updMeals = fn => store.update('person_' + S.me, d => { d.meals ??= structuredClone(personCfg(S.me).meals); fn(d.meals); }, {});
@@ -338,7 +465,10 @@ on('mealSet', el => {
 on('mealDel', el => { updMeals(ms => { ms.splice(ms.findIndex(x => x.id === el.dataset.id), 1); }); rerender(); });
 on('mealAdd', () => { updMeals(ms => { ms.push({ id: 'm' + Date.now().toString(36), type: 'snack', name: 'Vahepala', time: '20:30', share: 10 }); }); rerender(); });
 on('injDay', el => store.set('injday_' + S.me, el.value === '' ? null : { weekday: Number(el.value), time: '09:00' }));
+on('swipeRemDay', el => { store.update('person_' + S.me, d => { d.swipeRem = el.value === '' ? null : { weekday: Number(el.value), time: d.swipeRem?.time || '11:00' }; }, {}); rerender(); });
+on('swipeRemTime', el => store.update('person_' + S.me, d => { d.swipeRem = { weekday: swipeReminder(S.me)?.weekday ?? 6, time: el.value || '11:00' }; }, {}));
 on('exportIcs', () => {
-  const ics = buildIcs({ meals: personCfg(S.me).meals, injection: store.get('injday_' + S.me), name: S.me });
+  const url = location.origin + location.pathname + '#swipe';
+  const ics = buildIcs({ meals: personCfg(S.me).meals, injection: store.get('injday_' + S.me), swipe: swipeReminder(S.me), name: S.me, url });
   shareOrDownload('toidupaar-meeldetuletused.ics', ics, 'text/calendar');
 });

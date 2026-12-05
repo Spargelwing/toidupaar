@@ -44,9 +44,12 @@ export function invalidateIngCache() { ingCache = null; }
 
 export function allRecipes() {
   const hidden = store.get('recipes_hidden', []);
-  return [...RECIPES.filter(r => !hidden.includes(r.id)), ...store.get('recipes_custom', [])];
+  const custom = store.get('recipes_custom', []);
+  const ids = new Set(custom.map(r => r.id));
+  return [...RECIPES.filter(r => !hidden.includes(r.id) && !ids.has(r.id)), ...custom];
 }
 
+export const isBuiltin = id => RECIPES.some(r => r.id === id);
 export function recipeById(id) {
   return store.get('recipes_custom', []).find(r => r.id === id) || RECIPES.find(r => r.id === id) || null;
 }
@@ -87,15 +90,18 @@ export function calcTargets(pr, weight) {
   const bmr = 10 * w + 6.25 * h - 5 * age + (male ? 5 : -161);
   const tdee = bmr * (pr.activity || 1.375);
   const deficit = Math.min((pr.rate ?? 0.75) * 1100, tdee * 0.25);
-  const kcal = Math.round(Math.max(tdee - deficit, male ? 1500 : 1200) / 10) * 10;
+  const autoKcal = Math.round(Math.max(tdee - deficit, male ? 1500 : 1200) / 10) * 10;
   const ibw = (male ? 50 : 45.5) + 0.91 * (h - 152.4);
   const adj = w > 1.2 * ibw ? ibw + 0.4 * (w - ibw) : w;
-  const protein = Math.round((pr.proteinFactor || 1.5) * adj);
+  const autoProtein = Math.round((pr.proteinFactor || 1.5) * adj);
+  // käsitsi määratud eesmärgid on ülimuslikud
+  const kcal = pr.manualKcal || autoKcal;
+  const protein = pr.manualProtein || autoProtein;
   const fat = Math.round((kcal * 0.3) / 9);
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   const fiber = male ? 30 : 25;
   const bmi = w / ((h / 100) ** 2);
-  return { kcal, protein, carbs, fat, fiber, bmr: Math.round(bmr), tdee: Math.round(tdee), bmi, adj: Math.round(adj) };
+  return { kcal, protein, carbs, fat, fiber, bmr: Math.round(bmr), tdee: Math.round(tdee), bmi, adj: Math.round(adj), autoKcal, autoProtein, manual: !!(pr.manualKcal || pr.manualProtein) };
 }
 
 export function personCfg(p) {
@@ -110,6 +116,13 @@ export function personCfg(p) {
     configured: false,
     ...(d || {}),
   };
+}
+
+// Swipe'i meeldetuletus: vaikimisi laupäev (päev enne pühapäevast prepi). null = välja lülitatud
+export function swipeReminder(p) {
+  const d = store.get('person_' + p);
+  if (d && 'swipeRem' in d) return d.swipeRem;
+  return { weekday: 6, time: '11:00' };
 }
 
 export function names() {

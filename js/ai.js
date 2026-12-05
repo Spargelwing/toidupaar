@@ -2,9 +2,14 @@
 import { allIngredients, allRecipes, names, PEOPLE } from './nutrition.js';
 import { prefs } from './planner.js';
 
-const MODEL = 'claude-opus-5-5';
+export const MODEL = 'claude-opus-5-5';
 
-function recipeSchema(ingIds) {
+export async function getClient(apiKey) {
+  const { default: Anthropic } = await import('https://esm.sh/@anthropic-ai/sdk@latest');
+  return new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+}
+
+export function recipeSchema(ingIds) {
   return {
     type: 'object',
     additionalProperties: false,
@@ -68,8 +73,7 @@ t = kogu aeg minutites, a = aktiivne aeg minutites.`;
 }
 
 export async function suggestRecipe({ apiKey, wish = '', cat = 'prep' }) {
-  const { default: Anthropic } = await import('https://esm.sh/@anthropic-ai/sdk@latest');
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+  const client = await getClient(apiKey);
   const ingIds = allIngredients().map(i => i.id);
   const response = await client.beta.messages.create({
     model: MODEL,

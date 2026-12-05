@@ -44,7 +44,7 @@ main { padding: 4px 16px calc(96px + var(--safe-b)); max-width: 640px; margin: 0
 body.onboarding main { padding-bottom: 40px; }
 
 #tabbar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; display: flex; justify-content: space-around; background: color-mix(in srgb, var(--card) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); padding: 6px 4px calc(6px + var(--safe-b)); }
-.tab { flex: 1; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 10.5px; color: var(--muted); padding: 4px 0; }
+.tab { flex: 1; min-width: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 10px; color: var(--muted); padding: 4px 0; }
 .tab span { font-size: 21px; filter: grayscale(1) opacity(.6); }
 .tab.on { color: var(--primary); font-weight: 600; }
 .tab.on span { filter: none; }
@@ -261,3 +261,32 @@ legend { font-size: 13px; color: var(--muted); }
 .onb { text-align: center; padding-top: 30px; }
 .onb h1 { font-size: 34px; margin-bottom: 6px; }
 .onb .form { text-align: left; }
+
+/* ---------- v2: režiimid, eelarve, kalender, chat ---------- */
+.okc { color: var(--primary); }
+.modeopt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; width: 100%; background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 10px 12px; color: var(--text); }
+.modeopt.on { border-color: var(--primary); background: var(--primary-2); }
+.ings .ingx { font-size: 12px; padding: 0 4px; margin-left: 4px; opacity: .55; }
+.addingrow { margin: 6px 0; }
+.addingrow input { min-width: 0; }
+
+.calnav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; text-transform: capitalize; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cwd { text-align: center; font-size: 11px; color: var(--muted); }
+.cday { aspect-ratio: 1; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 13px; color: var(--text); padding: 0; line-height: 1.1; }
+.cday i { font-style: normal; font-size: 11px; }
+.cday.on { background: var(--primary-2); border-color: var(--primary); font-weight: 600; }
+.cday.today { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+.chat { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.msg { max-width: 88%; padding: 9px 12px; border-radius: 16px; font-size: 15px; word-wrap: break-word; }
+.msg.me { align-self: flex-end; background: var(--primary); color: #fff; border-bottom-right-radius: 4px; }
+.msg.ai { align-self: flex-start; background: var(--card); box-shadow: var(--shadow); border-bottom-left-radius: 4px; }
+.msg.ai .rcard { margin-top: 6px; box-shadow: none; border: 1px solid var(--line); }
+.notes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.note { font-size: 12px; background: var(--primary-2); color: var(--text); border-radius: 999px; padding: 2px 8px; }
+.typing i { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+.typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+.chatform { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: calc(64px + var(--safe-b)); background: var(--bg); padding: 6px 0; }
+.chatform textarea { flex: 1; font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; background: var(--card); color: var(--text); resize: none; }

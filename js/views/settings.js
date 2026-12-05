@@ -97,10 +97,10 @@ function settingsHtml() {
         <details><summary class="small">Või liitu partneri lingiga</summary><textarea id="join-link" rows="3" placeholder="Kleebi link"></textarea><button class="btn small mt-s" data-act="syncJoin">Liitu</button></details>`}
     </div>
 
-    <h3>✨ AI retseptiideed (valikuline)</h3>
+    <h3>✨ AI abiline ja retseptiideed (valikuline)</h3>
     <div class="card form">
       <label>Anthropic API võti<input type="password" id="ai-key" value="${h(ai || '')}" placeholder="sk-ant-…"></label>
-      <div class="muted small">Võti on ainult selles telefonis ega sünki. Võtme saab console.anthropic.com → API Keys. Pane sinna kindlasti kululimiit (nt 5 €/kuus). Üks soovitus maksab ~2–5 senti.</div>
+      <div class="muted small">Võti on ainult selles telefonis ega sünki. Võtme saab console.anthropic.com → API Keys. Pane sinna kindlasti kululimiit (nt 5 €/kuus). Üks chati sõnum maksab ~1–4 senti, retseptiidee ~2–5 senti. AI näeb plaani, eelistusi ja ostunimekirja, aga mitte kaalu ega terviseandmeid.</div>
       <button class="btn small" data-act="saveAiKey">Salvesta võti</button>
     </div>
 

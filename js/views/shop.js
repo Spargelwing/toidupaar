@@ -1,7 +1,7 @@
 import * as store from '../store.js';
 import { S, on, h, num, eur, openModal, closeModal, rerender, toast } from '../ui.js';
-import { invalidateIngCache } from '../nutrition.js';
-import { getPlan, shoppingItems, fmtAmount, cost, STORES, fmtDate } from '../planner.js';
+import { invalidateIngCache, allIngredients, ingMap } from '../nutrition.js';
+import { getPlan, shoppingItems, fmtAmount, cost, STORES, fmtDate, planSettings, homeStock, cravings, today, addDays, mondayOf } from '../planner.js';
 import { SECTIONS } from '../data/ingredients.js';
 
 function shopDoc() { return { checked: {}, manual: [], ...store.get('shopping', {}) }; }
@@ -12,7 +12,16 @@ export function renderShop() {
   const storeIdx = store.local.get('store', 1);
   const scope = S.ui.shopScope || 'all';
   const ids = scope === 'all' ? null : [scope];
-  const items = shoppingItems(plan, ids);
+  const home = homeStock();
+  const homeG = {};
+  for (const x of home) if (x.ing) homeG[x.ing] = (homeG[x.ing] ?? 0) + (x.g ?? Infinity);
+  const raw = shoppingItems(plan, ids);
+  const items = raw.map(x => homeG[x.id] ? { ...x, g: Math.max(0, x.g - homeG[x.id]), home: true } : x).filter(x => x.g > 0.5);
+  const covered = raw.filter(x => homeG[x.id] && x.g - homeG[x.id] <= 0.5);
+  const budget = planSettings().budget;
+  const wkStart = mondayOf(today());
+  const spent = store.get('spend', []).filter(x => x.d >= wkStart && x.d < addDays(wkStart, 7));
+  const spentSum = spent.reduce((a, x) => a + x.eur, 0);
   const wk = plan?.weekStart || '';
   const ck = id => doc.checked[`${wk}:${scope}:${id}`];
 
@@ -30,7 +39,7 @@ export function renderShop() {
       const minI = prices.indexOf(Math.min(...prices));
       return `<label class="shoprow ${ck(x.id) ? 'checked' : ''}">
         <input type="checkbox" ${ck(x.id) ? 'checked' : ''} data-change="shopCheck" data-id="${x.id}">
-        <span class="sname2">${h(x.ing.name)}</span>
+        <span class="sname2">${h(x.ing.name)}${x.home ? ' <span class="muted small">(osa kodus)</span>' : ''}</span>
         <span class="samt">${fmtAmount(x.ing, x.g)}</span>
         <button class="sprice ${minI === storeIdx ? 'best' : ''}" data-act="editPrice" data-id="${x.id}" title="Muuda hinda">${eur(prices[storeIdx])}</button>
       </label>`;
@@ -46,18 +55,57 @@ export function renderShop() {
     </div>
     <div class="card">
       <div class="stores">${STORES.map((n, i) => `<button class="store ${i === storeIdx ? 'on' : ''} ${i === cheapest ? 'cheap' : ''}" data-act="pickStore" data-i="${i}"><span>${n}</span><b>${eur(totals[i])}</b>${i === cheapest ? '<small>odavaim</small>' : ''}</button>`).join('')}</div>
+      ${budget ? `<div class="mt-s ${totals[storeIdx] > budget ? 'warnc' : 'okc'}">💶 Eelarve ${eur(budget)}: ${totals[storeIdx] > budget ? `${['Maximas', 'Rimis', 'Prismas'][storeIdx]} üle ${eur(totals[storeIdx] - budget)}` : `mahub, jääb ${eur(budget - totals[storeIdx])}`}</div>` : ''}
       <div class="muted small mt-s">Kui osta iga asi sealt, kus see on odavaim: <b>${eur(best)}</b>. Hinnad on ligikaudsed: puuduta hinda, et seda muuta. Arvestatud on täpne kogus, mitte terve pakk.</div>
     </div>
     ${sections}
     ${pantry.length ? `<details class="card"><summary>🧂 Kontrolli, kas kodus on olemas (${pantry.length})</summary>
       ${pantry.map(x => `<label class="shoprow ${ck(x.id) ? 'checked' : ''}"><input type="checkbox" ${ck(x.id) ? 'checked' : ''} data-change="shopCheck" data-id="${x.id}"><span class="sname2">${h(x.ing.name)}</span><span class="samt">${fmtAmount(x.ing, x.g)}</span></label>`).join('')}</details>` : ''}`}
+    <h3>🏠 Kodus olemas</h3>
+    <div class="card list-tight">
+      ${home.map(x => `<div class="shoprow"><span class="sname2">${h(x.name)}</span><span class="samt">${x.g ? fmtAmount(ingMap()[x.ing] || {}, x.g) : ''}</span><button class="iconbtn" data-act="homeDel" data-id="${x.id}">✕</button></div>`).join('') || '<div class="muted small">Märgi siia, mis kodus juba olemas on (või mida ostsite). Need arvatakse ostunimekirjast maha ja plaan eelistab retsepte, mis need ära kasutavad.</div>'}
+      ${covered.length ? `<div class="muted small">Seetõttu ei pea ostma: ${covered.map(x => h(x.ing.name)).join(', ')}</div>` : ''}
+      <form class="row gap" id="home-form"><input name="n" list="home-dl" placeholder="nt kanafilee" class="grow"><input name="g" type="number" inputmode="numeric" placeholder="g" style="width:70px"><button class="btn small">Lisa</button></form>
+      <datalist id="home-dl">${allIngredients().filter(i => !i.pantry).map(i => `<option value="${h(i.name)}">`).join('')}</datalist>
+    </div>
+    ${cravings().length ? `<h3>😋 Isud</h3><div class="card list-tight">${cravings().map(c => `<div class="shoprow"><span class="sname2">${h(c.text)}</span><button class="iconbtn" data-act="craveDel" data-id="${c.id}">✕</button></div>`).join('')}</div>` : ''}
+    <h3>💶 Kulutused sel nädalal</h3>
+    <div class="card list-tight">
+      ${spent.map(x => `<div class="shoprow"><span class="sname2">${fmtDate(x.d)} ${h(x.note || '')}</span><span class="samt">${eur(x.eur)}</span><button class="iconbtn" data-act="spendDel" data-id="${x.id}">✕</button></div>`).join('')}
+      <div class="${budget && spentSum > budget ? 'warnc' : ''}"><b>Kokku ${eur(spentSum)}</b>${budget ? ` / ${eur(budget)}` : ''}</div>
+      <form class="row gap" id="spend-form"><input name="e" type="number" step="0.01" inputmode="decimal" placeholder="€" style="width:80px" required><input name="n" placeholder="nt Rimi" class="grow"><button class="btn small">Märgi</button></form>
+    </div>
     <h3>✍️ Muud asjad</h3>
     <div class="card list-tight">${manual}
       <form class="row gap" id="manual-form"><input name="n" placeholder="nt hambapasta, kohv…" class="grow"><button class="btn small">Lisa</button></form></div>
     <div class="row gap center mt"><button class="btn ghost small" data-act="shopClear">Eemalda linnukesed</button></div>`;
 }
 
+export function addHome(name, g = null, ingId = null) {
+  const byName = Object.fromEntries(allIngredients().map(i => [i.name.toLowerCase(), i.id]));
+  const ing = ingId || byName[String(name).toLowerCase()] || null;
+  const nm = ing ? ingMap()[ing]?.name || name : name;
+  store.update('home', l => { l.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: nm, ing, g: g || null, t: Date.now() }); }, []);
+}
+export function addSpend(eurV, note = '') {
+  store.update('spend', l => { l.push({ id: Date.now().toString(36), d: today(), eur: eurV, note }); while (l.length > 200) l.shift(); }, []);
+}
+
 export function mountShop() {
+  document.getElementById('home-form')?.addEventListener('submit', e => {
+    e.preventDefault();
+    const n = e.target.n.value.trim();
+    if (!n) return;
+    addHome(n, Number(e.target.g.value) || null);
+    rerender();
+  });
+  document.getElementById('spend-form')?.addEventListener('submit', e => {
+    e.preventDefault();
+    const v = Number(e.target.e.value);
+    if (!v) return;
+    addSpend(v, e.target.n.value.trim());
+    rerender();
+  });
   document.getElementById('manual-form')?.addEventListener('submit', e => {
     e.preventDefault();
     const v = e.target.n.value.trim();
@@ -67,6 +115,9 @@ export function mountShop() {
   });
 }
 
+on('homeDel', el => { store.update('home', l => l.filter(x => x.id !== el.dataset.id), []); rerender(); });
+on('craveDel', el => { store.update('cravings', l => l.filter(x => x.id !== el.dataset.id), []); rerender(); });
+on('spendDel', el => { store.update('spend', l => l.filter(x => x.id !== el.dataset.id), []); rerender(); });
 on('shopScope', el => { S.ui.shopScope = el.dataset.s; rerender(); });
 on('pickStore', el => { store.local.set('store', Number(el.dataset.i)); rerender(); });
 on('shopCheck', el => {

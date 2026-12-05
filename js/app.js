@@ -6,6 +6,7 @@ import { renderSwipe, mountSwipe } from './views/swipe.js';
 import { renderShop, mountShop } from './views/shop.js';
 import { renderRecipes } from './views/recipes.js';
 import { renderMe, mountMe } from './views/me.js';
+import { renderChat, mountChat } from './views/chat.js';
 import { renderOnboarding, mountOnboarding, parseJoin, joinWith, openSettings } from './views/settings.js';
 
 const TABS = [
@@ -14,6 +15,7 @@ const TABS = [
   { id: 'swipe', label: 'Swipe', icon: '💞', render: renderSwipe, mount: mountSwipe },
   { id: 'ostud', label: 'Ostud', icon: '🛒', render: renderShop, mount: mountShop },
   { id: 'retseptid', label: 'Retseptid', icon: '📖', render: renderRecipes },
+  { id: 'ai', label: 'AI', icon: '💬', render: renderChat, mount: mountChat },
   { id: 'mina', label: 'Mina', icon: '🔒', render: renderMe, mount: mountMe },
 ];
 
@@ -68,6 +70,10 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-input]');
   if (el && actions[el.dataset.input]) actions[el.dataset.input](el, e);
+});
+document.addEventListener('submit', e => {
+  const f = e.target;
+  if (f.dataset?.submit && actions[f.dataset.submit]) { e.preventDefault(); actions[f.dataset.submit](f.querySelector('[data-act]') || f, e); }
 });
 document.getElementById('settings-btn').addEventListener('click', openSettings);
 

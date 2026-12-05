@@ -1,9 +1,10 @@
 import * as store from '../store.js';
-import { S, on, actions, h, num, EQ, openModal, updateModal, closeModal, rerender, toast, confirmBox } from '../ui.js';
+import { S, on, actions, h, num, eur, EQ, openModal, updateModal, closeModal, rerender, toast, confirmBox } from '../ui.js';
 import { names, personCfg, recipeById, nutr, MEAL_TYPES, PEOPLE } from '../nutrition.js';
 import {
   getPlan, generatePlan, today, mondayOf, addDays, fmtDate, fmtDateLong, planSettings, prepEstimate,
   sessionBatches, scaledIngredients, fmtAmount, dayTotals, ranked, recipeVerdict, slotFactor,
+  MODES, planCost, cravings,
 } from '../planner.js';
 import { recipeCard } from './recipes.js';
 
@@ -37,7 +38,7 @@ export function renderPlan() {
   if (!plan) {
     return `<header class="vh"><h1>Nädala plaan</h1></header>
       <div class="card empty"><div class="big">📅</div>Plaan puudub.<br>Äpp valib retseptid, mis <b>mõlemale</b> meeldivad (swipe'i neid!), ja arvutab kummalegi õige portsjoni.
-      <div class="row gap wrap center mt"><button class="btn primary" data-act="genPlan" data-w="this">See nädal</button><button class="btn" data-act="genPlan" data-w="next">Järgmine nädal</button></div></div>
+      <div class="row gap wrap center mt"><button class="btn primary" data-act="regenPlan">📅 Koosta plaan</button></div></div>
       ${settingsCard(st)}`;
   }
   const days = plan.sessions.flatMap(s => s.days);
@@ -51,9 +52,16 @@ export function renderPlan() {
     return `<div class="psum"><b>${h(nm[p])}</b>: ~${num(avg[p].k)} kcal / ${num(avg[p].p)} g valku päevas
       <span class="muted">(eesmärk ${c.kcal} / ${c.protein} g)</span>${lowP ? '<div class="small warnc">Valku jääb veidi puudu. Lisa proteiinijook või skyr vahepalaks.</div>' : ''}</div>`;
   }).join('');
+  const pc = planCost(plan).min;
+  const budget = st.budget;
+  const cr = cravings();
+  const costLine = `<div class="psum">💶 Ostukorv ~<b>${eur(pc)}</b>${budget ? ` / eelarve ${eur(budget)}` : ''}
+    ${budget ? `<div class="bar-track mt-s"><div class="bar-fill" style="width:${Math.min(100, pc / budget * 100)}%;${pc > budget ? 'background:var(--danger)' : ''}"></div></div>` : ''}
+    ${budget && pc > budget ? `<div class="small warnc">Üle eelarve ${eur(pc - budget)}. Vaheta mõni kallim toit 🔄 või koosta plaan uuesti.</div>` : ''}</div>`;
   return `<header class="vh"><h1>Nädala plaan</h1><button class="btn small" data-act="regenPlan">🎲 Uus plaan</button></header>
-    <div class="muted center">${fmtDate(plan.weekStart)} – ${fmtDate(addDays(plan.weekStart, days.length - 1))}</div>
-    <div class="card">${summary}</div>
+    <div class="muted center">${fmtDate(plan.weekStart)} – ${fmtDate(addDays(plan.weekStart, days.length - 1))}${plan.mode && MODES[plan.mode] ? ` · ${MODES[plan.mode].l}` : ''}</div>
+    <div class="card">${summary}${costLine}</div>
+    ${cr.length ? `<div class="card info small">😋 Isud: ${cr.map(c => h(c.text)).join(', ')}. Neid arvestatakse järgmise plaani koostamisel.</div>` : ''}
     ${plan.sessions.map(sessionCard).join('')}
     <button class="btn block mt" data-act="goTab" data-tab="ostud">🛒 Vaata ostunimekirja</button>
     ${settingsCard(st)}`;
@@ -67,27 +75,42 @@ function settingsCard(st) {
       <label>Retsepte ühe prepi kohta
         <select data-change="planRpp"><option value="2" ${st.recipesPerPrep === 2 ? 'selected' : ''}>2 (eri lõuna ja õhtu)</option><option value="1" ${st.recipesPerPrep === 1 ? 'selected' : ''}>1 (sama lõunaks ja õhtuks)</option></select></label>
       <label>Max prepi aeg (min)<input type="number" value="${st.maxPrep}" data-change="planMax"></label>
+      <label>Nädala toidueelarve (€, tühi = piiranguta)<input type="number" inputmode="decimal" value="${st.budget || ''}" placeholder="nt 120" data-change="planBudget"></label>
       <p class="muted small">Muudatused rakenduvad järgmisel plaani genereerimisel. Söögikordade aja ja kalorijaotuse saab igaüks muuta vahekaardil <b>Mina</b>.</p>
     </div></details>`;
 }
 
 on('planLengths', el => store.update('plan_settings', s => { s.lengths = el.value.split(',').map(Number); }, {}));
 on('planRpp', el => store.update('plan_settings', s => { s.recipesPerPrep = Number(el.value); }, {}));
+on('planBudget', el => { store.update('plan_settings', s => { s.budget = Number(el.value) || null; }, {}); rerender(); });
 on('planMax', el => store.update('plan_settings', s => { s.maxPrep = Number(el.value) || 90; }, {}));
 
+function genHtml() {
+  const st = planSettings();
+  const mode = S.ui.genMode || st.mode || 'tavaline';
+  return `<h2>📅 Koosta plaan</h2>
+    <h3>Milline nädal tuleb?</h3>
+    <div class="list">${Object.entries(MODES).map(([k, m]) => `<button class="modeopt ${mode === k ? 'on' : ''}" data-act="genMode" data-m="${k}"><b>${m.l}</b><span class="muted small">${m.d}</span></button>`).join('')}</div>
+    <label class="mt">Eelarve nädalaks (€)<input type="number" inputmode="decimal" id="gen-budget" value="${st.budget || ''}" placeholder="piiranguta"></label>
+    <p class="muted small">Eelarvega proovib äpp läbi kümneid kombinatsioone ja valib parima, mis eelarvesse mahub. Mõlema peale ~100 € nädalas on realistlik miinimum, ~150 € mugav.</p>
+    <div class="row gap wrap mt"><button class="btn primary" data-act="genPlan" data-w="this">See nädal</button><button class="btn" data-act="genPlan" data-w="next">Järgmine nädal</button></div>`;
+}
+on('regenPlan', () => { S.ui.genMode = null; openModal(genHtml(), { cls: 'small' }); });
+on('genMode', el => { S.ui.genMode = el.dataset.m; const b = document.getElementById('gen-budget')?.value; updateModal(genHtml()); if (b != null) document.getElementById('gen-budget').value = b; });
 on('genPlan', el => {
   const base = mondayOf(today());
   const ws = el.dataset.w === 'next' ? addDays(base, 7) : base;
-  store.set('plan', generatePlan(ws));
-  toast('Plaan valmis! 🎉');
+  const mode = S.ui.genMode || planSettings().mode || 'tavaline';
+  const bEl = document.getElementById('gen-budget');
+  const budget = bEl ? Number(bEl.value) || null : planSettings().budget;
+  store.update('plan_settings', s => { s.mode = mode; s.budget = budget; }, {});
+  const plan = generatePlan(ws, { mode, budget });
+  store.set('plan', plan);
+  closeModal();
+  if (budget && plan.cost > budget) toast(`Plaan valmis, aga odavaim variant on ~${eur(plan.cost)}, eelarvest üle. Proovi „Väga lihtne" või suuremat eelarvet.`, 5000);
+  else toast(`Plaan valmis! 🎉 Ostukorv ~${eur(plan.cost)}`);
   rerender();
 });
-
-on('regenPlan', async () => {
-  openModal(`<h2>Uus plaan</h2><p>Kas genereerida plaan uuesti? Praegune plaan kirjutatakse üle (vaheta üksikuid toite 🔄 nupuga).</p>
-    <div class="row gap wrap"><button class="btn primary" data-act="genPlanClose" data-w="this">See nädal</button><button class="btn" data-act="genPlanClose" data-w="next">Järgmine nädal</button></div>`, { cls: 'small' });
-});
-on('genPlanClose', el => { closeModal(); actions.genPlan(el); });
 
 // ---------- vahetamine ----------
 function swapHtml(sid, type) {

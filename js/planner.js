@@ -17,7 +17,38 @@ export function mondayOf(s) { const d = parseIso(s); const wd = (d.getDay() + 6)
 
 // ---------- seaded ja eelistused ----------
 export function planSettings() {
-  return { lengths: [4, 3], recipesPerPrep: 2, maxPrep: 90, ...store.get('plan_settings', {}) };
+  return { lengths: [4, 3], recipesPerPrep: 2, maxPrep: 90, mode: 'tavaline', budget: null, ...store.get('plan_settings', {}) };
+}
+
+export const MODES = {
+  lihtne: { l: '😌 Väga lihtne', d: 'Vähe koostisosi ja lühike aktiivne aeg' },
+  tavaline: { l: '🍽 Tavaline', d: 'Tasakaalus: lemmikud + vaheldus' },
+  huvitav: { l: '✨ Huvitavam', d: 'Uued ja põnevamad retseptid, mida pole veel teinud' },
+  valk: { l: '💪 Max valk', d: 'Kõige valgurikkamad valikud' },
+};
+
+// Isud ja kodus olev kraam (ühised)
+export const cravings = () => store.get('cravings', []);
+export const homeStock = () => store.get('home', []);
+
+// Ühe portsjoni hind odavaimas poes (ilma kodus tavaliselt olemas asjadeta)
+export function costPerServing(r) {
+  const m = ingMap();
+  let best = Infinity;
+  for (let i = 0; i < STORES.length; i++) {
+    let c = 0;
+    for (const [id, g] of r.ing) { const x = m[id]; if (x && !x.pantry) c += ((x.pr?.[i] || 0) * g) / 1000; }
+    best = Math.min(best, c);
+  }
+  return best / (r.s || 1);
+}
+
+export function planCtx(over = {}) {
+  const st = planSettings();
+  const ctx = { mode: st.mode, budget: st.budget, ...over };
+  ctx.crave = new Set(cravings().flatMap(c => c.ings || []));
+  ctx.home = new Set(homeStock().map(x => x.ing).filter(Boolean));
+  return ctx;
 }
 
 export function prefs(p) {
@@ -39,15 +70,16 @@ export function blockedBy(recipe) {
   return out;
 }
 
-export function score(r, history = []) {
+export function score(r, history = [], ctx = null) {
+  ctx ??= planCtx();
   let sc = 0;
+  const m = ingMap();
   for (const p of PEOPLE) {
     const pr = prefs(p);
     const v = pr.recipe[r.id];
     if (v === -1) return -Infinity;
     if (v === 1) sc += 6;
     if (v === 2) sc += 9;
-    const m = ingMap();
     for (const [id] of r.ing) {
       if (m[id]?.pantry) continue;
       const iv = pr.ing[id];
@@ -56,9 +88,19 @@ export function score(r, history = []) {
       if (iv === 1) sc += 1;
     }
   }
-  sc += proteinRatio(r) * 4; // valgurikkad eelistatud
+  const pr = proteinRatio(r);
+  sc += pr * (ctx.mode === 'valk' ? 16 : 4); // valgurikkad eelistatud
   const recent = history.slice(-12).filter(h => h === r.id).length;
   sc -= recent * 4;
+  const nIng = r.ing.filter(([id]) => !m[id]?.pantry).length;
+  if (ctx.mode === 'lihtne') sc -= r.a * 0.25 + Math.max(0, nIng - 5) * 1.2 + Math.max(0, r.t - 40) * 0.05;
+  if (ctx.mode === 'huvitav') sc += (history.includes(r.id) ? 0 : 5) + nIng * 0.3 + (r.ai || r.custom ? 2 : 0);
+  // isud ja kodus olemas
+  for (const [id] of r.ing) {
+    if (ctx.crave?.has(id)) sc += 4;
+    if (ctx.home?.has(id)) sc += 2.5;
+  }
+  if (ctx.budget) sc -= costPerServing(r) * 2;
   return sc;
 }
 
@@ -72,10 +114,10 @@ function weightedPick(list) {
   return top[0];
 }
 
-export function ranked(cat, history = store.get('history', [])) {
+export function ranked(cat, history = store.get('history', []), ctx = planCtx()) {
   return allRecipes()
     .filter(r => r.cat.includes(cat))
-    .map(r => ({ r, sc: score(r, history) + Math.random() * 2 }))
+    .map(r => ({ r, sc: score(r, history, ctx) + Math.random() * 2 }))
     .filter(x => x.sc > -Infinity)
     .sort((a, b) => b.sc - a.sc)
     .map(x => x.r);
@@ -87,35 +129,61 @@ export function prepEstimate(ids) {
   return rs.reduce((s, r) => s + r.a, 0) + Math.max(...rs.map(r => r.t - r.a));
 }
 
-function pickSession(used, history, st) {
-  const pool = ranked('prep', history).filter(r => !used.has(r.id));
-  const louna = weightedPick(pool) || ranked('prep', history)[0];
+function pickSession(used, history, st, ctx) {
+  const pool = ranked('prep', history, ctx).filter(r => !used.has(r.id));
+  const louna = weightedPick(pool) || ranked('prep', history, ctx)[0];
   let ohtu = louna;
   if (st.recipesPerPrep > 1 && louna) {
     const rest = pool.filter(r => r.id !== louna.id);
-    const good = rest.filter(r => r.main !== louna.main && prepEstimate([louna.id, r.id]) <= st.maxPrep);
+    const maxPrep = ctx.mode === 'lihtne' ? Math.min(st.maxPrep, 60) : st.maxPrep;
+    const good = rest.filter(r => r.main !== louna.main && prepEstimate([louna.id, r.id]) <= maxPrep);
     ohtu = weightedPick(good.length ? good : rest) || louna;
   }
-  const hommik = weightedPick(ranked('hommik', history).filter(r => !used.has(r.id))) || ranked('hommik', history)[0];
-  const snack = weightedPick(ranked('snack', history).filter(r => !used.has(r.id))) || ranked('snack', history)[0];
+  const hommik = weightedPick(ranked('hommik', history, ctx).filter(r => !used.has(r.id))) || ranked('hommik', history, ctx)[0];
+  const snack = weightedPick(ranked('snack', history, ctx).filter(r => !used.has(r.id) && r.id !== hommik?.id)) || ranked('snack', history, ctx)[0];
   [louna, ohtu, hommik, snack].forEach(r => r && used.add(r.id));
   return { louna: louna?.id, ohtu: ohtu?.id, hommik: hommik?.id, snack: snack?.id };
 }
 
-export function generatePlan(weekStart) {
-  const st = planSettings();
-  const history = store.get('history', []);
+function candidate(weekStart, st, history, ctx) {
   const used = new Set();
   const sessions = [];
   let day = weekStart;
   st.lengths.forEach((L, i) => {
     const days = Array.from({ length: L }, (_, k) => addDays(day, k));
-    sessions.push({ id: 's' + i, prepDate: addDays(days[0], -1), days, recipes: pickSession(used, history, st), cooked: {} });
+    sessions.push({ id: 's' + i, prepDate: addDays(days[0], -1), days, recipes: pickSession(used, history, st, ctx), cooked: {} });
     day = addDays(day, L);
   });
-  const newHist = [...history, ...sessions.flatMap(s => [s.recipes.louna, s.recipes.ohtu])].slice(-30);
+  return { weekStart, sessions, mode: ctx.mode, created: Date.now() };
+}
+
+// Hinnanguline ostukorv (€): iga poe kogusumma ja odavaim, arvestamata kodus olemas kraami
+export function planCost(plan, sessionIds = null) {
+  const items = shoppingItems(plan, sessionIds).filter(x => !x.ing.pantry);
+  const byStore = STORES.map((_, i) => items.reduce((s, x) => s + cost(x.ing, x.g, i), 0));
+  return { byStore, min: Math.min(...byStore) };
+}
+
+export function generatePlan(weekStart, opts = {}) {
+  const st = { ...planSettings(), ...opts };
+  const history = store.get('history', []);
+  const ctx = planCtx({ mode: st.mode, budget: st.budget });
+  let best = null;
+  const tries = st.budget ? 40 : 1;
+  for (let i = 0; i < tries; i++) {
+    const c = candidate(weekStart, st, history, ctx);
+    c.cost = planCost(c).min;
+    if (!st.budget) { best = c; break; }
+    const ids = c.sessions.flatMap(s => Object.values(s.recipes));
+    c.q = ids.reduce((a, id) => { const r = recipeById(id); const v = r ? score(r, history, { ...ctx, budget: null }) : 0; return a + (isFinite(v) ? v : 0); }, 0);
+    const ok = c.cost <= st.budget;
+    if (!best || (ok && (!best.ok || c.q > best.q)) || (!ok && !best.ok && c.cost < best.cost)) { best = c; best.ok = ok; }
+  }
+  delete best.q; delete best.ok;
+  best.budget = st.budget || null;
+  const newHist = [...history, ...best.sessions.flatMap(s => [s.recipes.louna, s.recipes.ohtu])].slice(-30);
   store.set('history', newHist);
-  return { weekStart, sessions, created: Date.now() };
+  return best;
 }
 
 // ---------- portsjonid ----------

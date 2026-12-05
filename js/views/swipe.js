@@ -1,9 +1,9 @@
 import * as store from '../store.js';
 import { S, on, h, num, EQ, CAT, openModal, updateModal, rerender, toast, partner } from '../ui.js';
-import { allRecipes, allIngredients, nutr, ingMap, names } from '../nutrition.js';
-import { prefs, recipeVerdict, score, blockedBy } from '../planner.js';
+import { allRecipes, allIngredients, nutr, ingMap, names, recipeById } from '../nutrition.js';
+import { prefs, recipeVerdict, score, blockedBy, getPlan } from '../planner.js';
 import { SECTIONS } from '../data/ingredients.js';
-import { setRecipeRating, recipeCard } from './recipes.js';
+import { setRecipeRating, recipeCard, replaceInPlan } from './recipes.js';
 
 const mode = () => S.ui.swipeMode || 'recipe';
 
@@ -72,8 +72,15 @@ function applySwipe(id, v) {
     const before = recipeVerdict(id).match;
     setRecipeRating(S.me, id, v);
     if (!before && recipeVerdict(id).match) toast('💞 Match! Mõlemale meeldib');
+    if (v === -1) { const ch = replaceInPlan(id); if (ch.length) toast('Asendasin plaanis: ' + ch.join(', '), 3500); }
   } else {
     store.update('prefs_' + S.me, d => { d.ing ??= {}; d.recipe ??= {}; d.ing[id] = v; }, { recipe: {}, ing: {} });
+    if (v === 'x') {
+      const plan = getPlan();
+      const ids = plan ? [...new Set(plan.sessions.flatMap(s => Object.values(s.recipes)))] : [];
+      const ch = ids.filter(rid => recipeById(rid)?.ing.some(([i]) => i === id)).flatMap(rid => replaceInPlan(rid));
+      if (ch.length) toast('Asendasin plaanis: ' + ch.join(', '), 3500);
+    }
   }
 }
 

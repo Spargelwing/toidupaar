@@ -1,7 +1,7 @@
 import * as store from '../store.js';
 import { S, on, h, num, EQ, CAT, openModal, updateModal, closeModal, toast, confirmBox, nutrTable, macroPills, rerender, partner } from '../ui.js';
-import { allRecipes, recipeById, nutr, ingMap, allIngredients, names, PEOPLE, MEAL_TYPES, invalidateIngCache, personCfg } from '../nutrition.js';
-import { prefs, recipeVerdict, slotFactor, getPlan, fmtDate, scaledIngredients, fmtAmount, blockedBy } from '../planner.js';
+import { allRecipes, recipeById, nutr, ingMap, allIngredients, names, PEOPLE, MEAL_TYPES, invalidateIngCache, personCfg, isBuiltin } from '../nutrition.js';
+import { prefs, recipeVerdict, slotFactor, getPlan, fmtDate, scaledIngredients, fmtAmount, blockedBy, ranked } from '../planner.js';
 import { SECTIONS } from '../data/ingredients.js';
 import { suggestRecipe } from '../ai.js';
 
@@ -82,12 +82,15 @@ function detailHtml(r, { preview = false } = {}) {
     <div class="macros">${macroPills(n)}</div>
     <h3>Teie portsjonid</h3>${portionInfo(r)}
     <h3>Koostisosad ${preview ? `(${r.s} portsj.)` : `<span class="stepper"><button data-act="servStep" data-id="${h(r.id)}" data-d="-1">−</button><b>${num(serv, serv % 1 ? 1 : 0)}</b> portsj.<button data-act="servStep" data-id="${h(r.id)}" data-d="1">+</button></span>`}</h3>
-    <ul class="ings">${scaledIngredients(r, serv).map(x => `<li><span>${h(x.ing.name)}</span><span class="muted">${fmtAmount(x.ing, x.g)}</span></li>`).join('')}</ul>
+    <ul class="ings">${scaledIngredients(r, serv).map(x => `<li><span>${h(x.ing.name)}</span><span class="muted">${fmtAmount(x.ing, x.g)}${preview ? '' : ` <button class="iconbtn ingx" data-act="ingRemove" data-id="${h(r.id)}" data-ing="${h(x.id)}" aria-label="Eemalda">✕</button>`}</span></li>`).join('')}</ul>
+    ${preview ? '' : `<form class="row gap addingrow" data-submit="ingAdd" data-recipe="${h(r.id)}"><input name="n" list="ing-dl2" placeholder="+ Lisa koostisosa" class="grow"><input name="g" type="number" inputmode="numeric" placeholder="g/${r.s} portsj." style="width:95px"><button class="btn small" data-act="ingAdd" data-id="${h(r.id)}">Lisa</button></form>
+      <datalist id="ing-dl2">${allIngredients().map(i => `<option value="${h(i.name)}">`).join('')}</datalist>
+      <div class="muted small">✕ eemaldab koostisosa sellest retseptist. Toitained, portsjonid ja ostunimekiri arvutatakse kohe ümber.${r.override ? ' <button class="linkbtn" data-act="restoreRecipe" data-id="' + h(r.id) + '">↩️ Taasta algne retsept</button>' : ''}</div>`}
     <h3>Valmistamine</h3><ol class="steps">${r.steps.map(s => `<li>${h(s)}</li>`).join('')}</ol>
     <h3>Toitained (1 portsjon)</h3>${nutrTable(n)}
     ${preview ? '' : `<div class="row gap wrap mt">
       ${getPlan() ? `<button class="btn" data-act="addToPlan" data-id="${h(r.id)}">📅 Pane plaani</button>` : ''}
-      ${r.custom ? `<button class="btn" data-act="editRecipe" data-id="${h(r.id)}">✏️ Muuda</button><button class="btn danger" data-act="deleteRecipe" data-id="${h(r.id)}">Kustuta</button>`
+      ${r.custom ? `<button class="btn" data-act="editRecipe" data-id="${h(r.id)}">✏️ Muuda</button>${r.override ? '' : `<button class="btn danger" data-act="deleteRecipe" data-id="${h(r.id)}">Kustuta</button>`}`
     : `<button class="btn ghost" data-act="copyRecipe" data-id="${h(r.id)}">Kopeeri ja muuda</button>`}</div>`}`;
 }
 
@@ -112,12 +115,73 @@ export function setRecipeRating(p, id, v) {
     if (d.recipe[id] === v) delete d.recipe[id]; else d.recipe[id] = v;
   }, { recipe: {}, ing: {} });
 }
+// Kui retsept lükati tagasi, asenda see plaanis järgmise parima valikuga
+export function replaceInPlan(id) {
+  const plan = getPlan();
+  if (!plan) return [];
+  const changed = [];
+  const used = new Set(plan.sessions.flatMap(s => Object.values(s.recipes)));
+  store.update('plan', p => {
+    for (const s of p.sessions) {
+      for (const [t, rid] of Object.entries(s.recipes)) {
+        if (rid !== id) continue;
+        const cat = t === 'louna' || t === 'ohtu' ? 'prep' : t;
+        const alt = ranked(cat).find(r => r.id !== id && !used.has(r.id)) || ranked(cat).find(r => r.id !== id);
+        if (alt) { s.recipes[t] = alt.id; used.add(alt.id); changed.push(alt.name); s.cooked = {}; }
+      }
+    }
+  });
+  return changed;
+}
+
 on('rateRecipe', el => {
   const id = el.dataset.id;
   const before = recipeVerdict(id).match;
   setRecipeRating(S.me, id, Number(el.dataset.v));
   if (!before && recipeVerdict(id).match) toast('💞 Match! Mõlemale meeldib');
+  if (prefs(S.me).recipe[id] === -1) {
+    const ch = replaceInPlan(id);
+    if (ch.length) toast('Asendasin plaanis: ' + ch.join(', '), 3500);
+  }
   updateModal(detailHtml(recipeById(id)));
+  rerender();
+});
+
+// ---------- kiire muutmine (koostisosad) ----------
+export function modifyRecipe(id, fn) {
+  const r = structuredClone(recipeById(id));
+  if (!r) return null;
+  if (!r.custom) { r.custom = true; r.override = true; }
+  fn(r);
+  store.update('recipes_custom', l => { const i = l.findIndex(x => x.id === r.id); if (i >= 0) l[i] = r; else l.push(r); }, []);
+  return r;
+}
+on('ingRemove', el => {
+  const r0 = recipeById(el.dataset.id);
+  if (r0.ing.length <= 1) return toast('Retseptis peab jääma vähemalt üks koostisosa');
+  const name = ingMap()[el.dataset.ing]?.name || '';
+  const r = modifyRecipe(el.dataset.id, r => { r.ing = r.ing.filter(([id]) => id !== el.dataset.ing); });
+  toast(`Eemaldatud: ${name}`);
+  updateModal(detailHtml(r));
+  rerender();
+});
+on('ingAdd', el => {
+  const form = el.closest('form');
+  const name = form.n.value.trim().toLowerCase();
+  const g = Number(form.g.value);
+  const ing = allIngredients().find(i => i.name.toLowerCase() === name);
+  if (!ing) return toast('Vali toiduaine nimekirjast (või lisa uus Retseptid → + Uus → + Uus toiduaine)', 3500);
+  if (!(g > 0)) return toast('Sisesta kogus grammides');
+  const r = modifyRecipe(el.dataset.id, r => { const x = r.ing.find(([id]) => id === ing.id); if (x) x[1] += g; else r.ing.push([ing.id, g]); });
+  toast(`Lisatud: ${ing.name}`);
+  updateModal(detailHtml(r));
+  rerender();
+});
+on('restoreRecipe', async el => {
+  if (!isBuiltin(el.dataset.id)) return;
+  if (!await confirmBox('Taastada algne retsept? Sinu muudatused selles retseptis kaovad.', 'Taasta')) return;
+  store.update('recipes_custom', l => l.filter(r => r.id !== el.dataset.id), []);
+  updateModal(detailHtml(recipeById(el.dataset.id)));
   rerender();
 });
 
