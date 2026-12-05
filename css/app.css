@@ -345,3 +345,12 @@ legend { font-size: 13px; color: var(--muted); }
 .card.cheerin > div { flex: 1; }
 .pushcard > b { display: block; margin-bottom: 6px; }
 .pushcard .ck { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+/* v7: iPhone'i PWA – lehekülg ise ei keri, kerib ainult sisu; menüüriba püsib all */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { display: flex; flex-direction: column; position: fixed; inset: 0; }
+#topbar { position: relative; flex: none; }
+main#view { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; width: 100%; box-sizing: border-box; padding-bottom: 24px; }
+#tabbar { position: relative; flex: none; }
+body.onboarding #tabbar { display: none; }
+.rowck { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.chatform { bottom: 0; }

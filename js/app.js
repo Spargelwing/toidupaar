@@ -31,7 +31,7 @@ function render() {
     return;
   }
   const tab = TABS.find(t => t.id === S.tab) || TABS[0];
-  const scroll = window.scrollY;
+  const scroll = view.scrollTop;
   try {
     view.innerHTML = tab.render();
   } catch (e) {
@@ -39,7 +39,7 @@ function render() {
     view.innerHTML = `<div class="card warn">Midagi läks valesti: ${h(e.message)}</div>`;
   }
   tab.mount?.();
-  if (S.keepScroll) window.scrollTo(0, scroll);
+  if (S.keepScroll) view.scrollTop = scroll; else view.scrollTop = 0;
   S.keepScroll = true;
   bar.innerHTML = TABS.map(t => `<button class="tab ${t.id === tab.id ? 'on' : ''}" data-act="goTab" data-tab="${t.id}"><span>${t.icon}</span>${t.label}</button>`).join('');
   const sync = store.getSyncState();
@@ -52,7 +52,7 @@ on('goTab', el => {
   S.keepScroll = false;
   if (S.tab !== 'tana') S.ui.todayDate = null;
   location.hash = S.tab;
-  window.scrollTo(0, 0);
+  view.scrollTop = 0;
   render();
 });
 

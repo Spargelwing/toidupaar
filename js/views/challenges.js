@@ -106,8 +106,8 @@ export function shareSettingsCard() {
   const nm = names();
   return `<div class="card">
     <div class="small muted">Vaikimisi ei näe ${h(nm[partner()])} sinu kaalu, trenne ega päevikut. Siin saad ise valida, mida ühise väljakutse jaoks jagada. Kilogramme ei jagata kunagi.</div>
-    <label class="ck mt-s"><input type="checkbox" data-change="shareSet" data-k="workouts" ${s.workouts ? 'checked' : ''}> Jaga trennipäevi (ainult kuupäevad)</label>
-    <label class="ck"><input type="checkbox" data-change="shareSet" data-k="loss" ${s.loss ? 'checked' : ''}> Jaga kaalulangust protsentides</label>
+    <label class="ck rowck mt-s"><input type="checkbox" data-change="shareSet" data-k="workouts" ${s.workouts ? 'checked' : ''}> Jaga trennipäevi (ainult kuupäevad)</label>
+    <label class="ck rowck"><input type="checkbox" data-change="shareSet" data-k="loss" ${s.loss ? 'checked' : ''}> Jaga kaalulangust protsentides</label>
   </div>`;
 }
 
