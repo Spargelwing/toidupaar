@@ -6,7 +6,8 @@ import { allIngredients, allRecipes, recipeById, names, personCfg, nutr, PEOPLE,
 import {
   prefs, getPlan, generatePlan, planSettings, planCost, cravings, homeStock, MODES, today, mondayOf, addDays, fmtDateLong, WD_LONG, parseIso, costPerServing,
 } from './planner.js';
-import { MODEL, getClient, recipeSchema } from './ai.js';
+import { MODEL, getClient } from './ai.js';
+import { WEB_TOOLS, saveRecipesTool, saveRecipes } from './webrecipes.js';
 import { addHome, addSpend } from './views/shop.js';
 import { setRecipeRating, replaceInPlan } from './views/recipes.js';
 
@@ -34,7 +35,9 @@ Mida sa teha saad (tööriistadega):
 - lisada asju ostunimekirja; märkida, mis kodus olemas on või mis osteti (need arvatakse ostunimekirjast maha ja plaan eelistab neid ära kasutavaid retsepte); märkida kulutusi;
 - salvestada isusid (craving), mida järgmise plaani koostamisel arvestatakse;
 - märkida meeldib/ei meeldi retseptidele ja toiduainetele (selle inimese nimel, kes vestleb);
-- luua uusi retsepte (ainult allolevate koostisosade id-dega) ja panna neid plaani; vahetada plaanis toite; koostada uus nädalaplaan.
+- otsida internetist päris retsepte (web_search, web_fetch), eelistatult eestikeelsetelt lehtedelt (nami-nami.ee, toidutare.ee, rimi.ee/retseptid jt) ja salvestada need (save_recipes) koos allika lingiga; sammud kirjuta omas sõnastuses;
+- luua uusi retsepte ja toiduaineid (save_recipes: olemasolevad toiduained id järgi, puuduvad new_ingredients alla koos toitainete ja hinnaga) ning panna neid plaani; vahetada plaanis toite; koostada uus nädalaplaan.
+Kui kasutaja tahab uusi retsepte või ideid, otsi neid internetist, mitte ainult ära mõtle välja. Ole kiire: paar otsingut ja üks leht retsepti kohta.
 Kui kasutaja ütleb „ostsime X" või „meil on kodus X", lisa see kodus olevate asjade alla (ja kui ta ütleb summa, märgi ka kulutus).
 Kui kasutaja ütleb „mul on isu X järele", salvesta isu ja paku 1–2 konkreetset tervislikumat ja valgurikast viisi seda rahuldada (olemasolev retsept või uus).
 Tee muudatusi julgelt, kui kasutaja palve on selge; kui pole selge, küsi enne. Ära muuda plaani ega eelistusi ilma, et kasutaja seda palunud oleks.
@@ -103,8 +106,8 @@ export function tools() {
       obj({ session_id: { type: 'string' }, meal_type: { type: 'string', enum: ['hommik', 'louna', 'ohtu', 'snack'] }, recipe_id: { type: 'string' } })),
     T('generate_plan', 'Koosta uus nädalaplaan (kirjutab praeguse üle). mode: lihtne, tavaline, huvitav või valk. budget_eur = 0 tähendab piiranguta.',
       obj({ week: { type: 'string', enum: ['this', 'next'] }, mode: { type: 'string', enum: Object.keys(MODES) }, budget_eur: { type: 'number' } })),
-    T('save_recipe', 'Salvesta uus retsept äppi. Kasuta ainult lubatud koostisosade id-sid, kogused grammides toorkaalus kogu partii (s portsjonit) kohta. Prep-retseptil s = 4. Tagastab uue retsepti id.',
-      recipeSchema(ingIds)),
+    saveRecipesTool(),
+    ...WEB_TOOLS(4, 6),
   ];
 }
 
@@ -191,18 +194,14 @@ export function runTool(name, input) {
       const list = plan.sessions.map(s => `${s.id}: ${Object.entries(s.recipes).map(([k, id]) => `${MEAL_TYPES[k]} ${recipeById(id)?.name}`).join(', ')}`).join(' | ');
       return { ok: `Uus plaan (${ws}), ostukorv ~${plan.cost.toFixed(0)} €. ${list}`, note: `📅 Uus plaan: ${MODES[input.mode]?.l}, ~${plan.cost.toFixed(0)} €` };
     }
-    case 'save_recipe': {
-      const valid = new Set(allIngredients().map(i => i.id));
-      const r = { ...input };
-      r.ing = (r.ing || []).filter(x => valid.has(x.id) && x.g > 0).map(x => [x.id, Math.round(x.g)]);
-      if (!r.ing.length) return { error: 'Retseptil pole kehtivaid koostisosi' };
-      r.cat = r.cat?.length ? r.cat : ['prep'];
-      r.s = Math.max(1, r.s || 1);
-      r.id = 'ai-' + uid();
-      r.custom = true; r.ai = true;
-      store.update('recipes_custom', l => { l.push(r); }, []);
-      const n = nutr(r, 1);
-      return { ok: `Salvestatud id=${r.id} (${Math.round(n.k)} kcal, ${Math.round(n.p)} g valku portsjonis)`, note: `📖 Uus retsept: ${r.name}`, recipe: r.id };
+    case 'save_recipes': {
+      const r = saveRecipes(input, { tag: null });
+      if (!r.saved.length) return { error: `Ühtegi retsepti ei salvestatud${r.skipped.length ? ` (duplikaat või vigane: ${r.skipped.join(', ')})` : ''}` };
+      return {
+        ok: `Salvestatud: ${r.saved.map(x => { const n = nutr(x, 1); return `${x.name} id=${x.id} (${Math.round(n.k)} kcal, ${Math.round(n.p)} g valku portsjonis)`; }).join('; ')}${r.newIngs.length ? `. Uued toiduained: ${r.newIngs.join(', ')}` : ''}`,
+        note: `📖 Uus: ${r.saved.map(x => x.name).join(', ')}`,
+        recipes: r.saved.map(x => x.id),
+      };
     }
     default: return { error: 'Tundmatu tööriist' };
   }
@@ -239,7 +238,7 @@ export async function send(userText, onUpdate) {
   const reply = { role: 'assistant', text: '', notes: [], recipes: [], t: Date.now() };
   let turnText = '';
   try {
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 10; i++) {
       turnText = '';
       const stream = client.beta.messages.stream({
         model: MODEL,
@@ -251,6 +250,12 @@ export async function send(userText, onUpdate) {
         tools: toolDefs,
         messages,
       });
+      stream.on('streamEvent', ev => {
+        if (ev.type === 'content_block_start' && ev.content_block?.type === 'server_tool_use') {
+          const n = ev.content_block.name === 'web_search' ? '🔎 otsin internetist…' : '📄 loen lehte…';
+          onUpdate({ text: (reply.text ? reply.text + '\n\n' : '') + turnText, notes: reply.notes, recipes: reply.recipes, busy: true, status: n });
+        }
+      });
       stream.on('text', d => { turnText += d; onUpdate({ text: (reply.text ? reply.text + '\n\n' : '') + turnText, notes: reply.notes, recipes: reply.recipes, busy: true }); });
       const msg = await stream.finalMessage();
       if (msg.stop_reason === 'refusal') {
@@ -259,6 +264,7 @@ export async function send(userText, onUpdate) {
       }
       const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
       if (text) reply.text = (reply.text ? reply.text + '\n\n' : '') + text;
+      if (msg.stop_reason === 'pause_turn') { messages.push({ role: 'assistant', content: msg.content }); continue; }
       const uses = msg.content.filter(b => b.type === 'tool_use');
       if (!uses.length || msg.stop_reason !== 'tool_use') break;
       messages.push({ role: 'assistant', content: msg.content });
@@ -266,7 +272,7 @@ export async function send(userText, onUpdate) {
         let res;
         try { res = runTool(u.name, u.input || {}); } catch (e) { res = { error: String(e.message || e) }; }
         if (res.note) reply.notes.push(res.note);
-        if (res.recipe) reply.recipes.push(res.recipe);
+        if (res.recipes) reply.recipes.push(...res.recipes);
         return { type: 'tool_result', tool_use_id: u.id, content: res.error ? 'Viga: ' + res.error : res.ok, ...(res.error ? { is_error: true } : {}) };
       });
       messages.push({ role: 'user', content: results });

@@ -4,8 +4,9 @@ import { allRecipes, recipeById, nutr, ingMap, allIngredients, names, PEOPLE, ME
 import { prefs, recipeVerdict, slotFactor, getPlan, fmtDate, scaledIngredients, fmtAmount, blockedBy, ranked } from '../planner.js';
 import { SECTIONS } from '../data/ingredients.js';
 import { suggestRecipe } from '../ai.js';
+import { importWebRecipes } from '../webrecipes.js';
 
-const FILTERS = [['all', 'Kõik'], ['prep', 'Meal prep'], ['hommik', 'Hommik'], ['snack', 'Snäkid'], ['match', '💞 Matchid'], ['mine', 'Minu omad']];
+const FILTERS = [['all', 'Kõik'], ['prep', 'Meal prep'], ['hommik', 'Hommik'], ['snack', 'Snäkid'], ['match', '💞 Matchid'], ['web', '🌐 Internetist'], ['mine', 'Minu omad']];
 
 function filtered() {
   const q = (S.ui.rq || '').toLowerCase();
@@ -13,7 +14,8 @@ function filtered() {
   return allRecipes().filter(r => {
     if (q && !(r.name.toLowerCase().includes(q) || r.tags?.some(t => t.includes(q)) || r.ing.some(([id]) => (ingMap()[id]?.name || '').toLowerCase().includes(q)))) return false;
     if (f === 'match') return recipeVerdict(r.id).match;
-    if (f === 'mine') return r.custom;
+    if (f === 'mine') return r.custom && !r.web;
+    if (f === 'web') return !!r.web;
     if (f !== 'all') return r.cat.includes(f);
     return true;
   });
@@ -41,7 +43,8 @@ function listHtml() {
 export function renderRecipes() {
   const f = S.ui.rf || 'all';
   return `<header class="vh"><h1>Retseptid</h1>
-    <div class="row gap"><button class="btn small" data-act="newRecipe">+ Uus</button><button class="btn small accent" data-act="aiRecipe">✨ AI idee</button></div></header>
+    <div class="row gap"><button class="btn small" data-act="newRecipe">+ Uus</button><button class="btn small accent" data-act="aiRecipe">✨ AI</button></div></header>
+    <button class="btn block primary" data-act="webImport">🌐 Leia retsepte internetist</button>
     <input class="search" type="search" placeholder="Otsi retsepti või toiduainet…" value="${h(S.ui.rq || '')}" data-input="recipeSearch">
     <div class="chips">${FILTERS.map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="recipeFilter" data-f="${k}">${l}</button>`).join('')}</div>
     <div class="list" id="rlist">${listHtml()}</div>`;
@@ -76,6 +79,7 @@ function detailHtml(r, { preview = false } = {}) {
       ${v.match ? '<div class="matchline">💞 Mõlemale meeldib!</div>' : ''}`;
   return `<div class="dhead"><div class="demoji">${r.emoji || '🍽'}</div><h2>${h(r.name)}</h2>
     <div class="dmeta">${r.cat.map(c => CAT[c]).join(' · ')} · ${r.t} min (aktiivselt ${r.a}) · ${r.eq.map(e => EQ[e]).join(', ') || 'ei vaja kuumutamist'}</div>
+    ${r.src ? `<div class="small mt-s">🌐 Allikas: <a href="${h(r.src.url)}" target="_blank" rel="noopener noreferrer">${h(r.src.name)}</a> <span class="muted">(kohandatud)</span></div>` : ''}
     ${r.tags?.length ? `<div class="tags">${r.tags.map(t => `<span class="tag">${h(t)}</span>`).join('')}</div>` : ''}</div>
     ${blocked.length ? `<div class="warn">🚫 Sisaldab koostisosa, mida ${blocked.map(b => h(nm[b.p])).join(' / ')} ei söö: ${[...new Set(blocked.map(b => h(ingMap()[b.id]?.name)))].join(', ')}</div>` : ''}
     ${rate}
@@ -360,3 +364,48 @@ on('aiSave', () => {
   toast('Salvestatud! Swipe\'i seda ka 🙂');
   rerender();
 });
+
+// ---------- import internetist ----------
+const WEB_Q = ['odavad ja toitvad', 'kana airfryeris', 'hakkliha', 'kala ja lõhe', 'taimne valgurikas', 'supid ja hautised', 'vürtsikas / aasia', 'kiire alla 30 min'];
+function webHtml() {
+  return `<h2>🌐 Retseptid internetist</h2>
+    <p class="muted small">AI otsib päris retseptilehtedelt (nami-nami.ee, toidutare.ee, Rimi, BBC Good Food jt), kohandab need teie eesmärkide ja köögi järgi ning lisab allika lingi. Puuduvad toiduained lisatakse koos toitainetega. Uued retseptid ootavad teid Swipe'is.</p>
+    <form class="form" id="web-form">
+      <label>Mida otsida?<input name="q" placeholder="nt odavad kanaretseptid, läätsesupp…"></label>
+      <div class="chips">${WEB_Q.map(q => `<button type="button" class="chip" data-act="webQ" data-q="${h(q)}">${h(q)}</button>`).join('')}</div>
+      <div class="row gap"><label>Tüüp<select name="cat"><option value="prep">Meal prep</option><option value="hommik">Hommik</option><option value="snack">Snäkk</option></select></label>
+      <label>Mitu<select name="n"><option>3</option><option selected>5</option><option>8</option></select></label></div>
+      <button class="btn primary block">Otsi ja lisa</button>
+      <div class="muted small">Maksab ~10–40 senti ja võtab 1–3 minutit. Võid vahepeal äpis edasi toimetada, aga ära seda akent sulge.</div>
+    </form><div id="web-out"></div>`;
+}
+on('webQ', el => { const i = document.querySelector('#web-form input[name="q"]'); if (i) i.value = el.dataset.q; });
+on('webImport', () => {
+  const key = store.local.get('aikey');
+  if (!key) return openModal(`<h2>🌐 Retseptid internetist</h2><p>Selleks on vaja Anthropicu API võtit (⚙️ Seaded → AI).</p><button class="btn primary" data-act="openSettings">Ava seaded</button>`, { cls: 'small' });
+  const body = openModal(webHtml());
+  body.querySelector('#web-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const btn = e.target.querySelector('button.primary');
+    const out = body.querySelector('#web-out');
+    btn.disabled = true; btn.textContent = 'Otsin…';
+    const log = [];
+    const show = t => { if (log.at(-1) !== t) log.push(t); out.innerHTML = `<div class="card small">${log.slice(-6).map(h).join('<br>')}</div>`; };
+    show('🤖 Alustan…');
+    try {
+      const r = await importWebRecipes({ apiKey: key, query: fd.get('q').trim(), cat: fd.get('cat'), count: Number(fd.get('n')), onProgress: show });
+      out.innerHTML = r.saved.length ? `<div class="card info">✅ Lisatud ${r.saved.length} retsepti${r.newIngs.length ? ` ja ${r.newIngs.length} uut toiduainet (${r.newIngs.map(h).join(', ')})` : ''}. Need ootavad teid Swipe'is!</div>
+        <div class="list">${r.saved.map(x => recipeCard(x)).join('')}</div>
+        <button class="btn block mt" data-act="goSwipe">💞 Mine swipe'ima</button>`
+        : `<div class="warn">Ühtegi uut retsepti ei lisatud. ${h(r.summary || '')}</div>`;
+      rerender();
+    } catch (err) {
+      const st = err?.status;
+      out.innerHTML = `<div class="warn">Viga: ${h(st === 401 ? 'API võti on vale (Seaded → AI).' : st === 429 ? 'Liiga palju päringuid või kululimiit täis.' : err.message || err)}</div>`;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Otsi veel';
+    }
+  });
+});
+on('goSwipe', () => { closeModal(); S.ui.swipeMode = 'recipe'; S.tab = 'swipe'; location.hash = 'swipe'; rerender(); });

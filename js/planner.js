@@ -164,12 +164,87 @@ export function planCost(plan, sessionIds = null) {
   return { byStore, min: Math.min(...byStore) };
 }
 
+// ---------- eelarve optimeerimine ----------
+// Ühe söögikorra (sessioon × tüüp) kulu iga poe kohta: retsepti hind × kõigi portsjonite summa
+function storeCostPerServing(r) {
+  const m = ingMap();
+  return STORES.map((_, i) => r.ing.reduce((c, [id, g]) => { const x = m[id]; return x && !x.pantry ? c + ((x.pr?.[i] || 0) * g) / 1000 : c; }, 0) / (r.s || 1));
+}
+function slotServings(session, type, r) {
+  let n = 0;
+  for (const p of PEOPLE) for (const meal of personCfg(p).meals) if (meal.type === type) n += slotFactor(p, meal, r) * session.days.length;
+  return n;
+}
+function slotCost(session, type, r) {
+  const sv = slotServings(session, type, r);
+  return storeCostPerServing(r).map(c => c * sv);
+}
+const sumVec = (a, b, f = 1) => a.map((x, i) => x + b[i] * f);
+const TYPES = ['hommik', 'louna', 'ohtu', 'snack'];
+
+// Vahetab kallid toidud odavamate vastu, kuni plaan mahub eelarvesse (või odavamaks enam ei saa).
+// Eelistab vahetusi, mis säästavad palju ja kaotavad maitse-eelistustest vähe. Tagasi lükatud retsepte ei kasuta.
+export function optimizeBudget(plan, budget, opts = {}) {
+  const st = planSettings();
+  const history = store.get('history', []);
+  const ctx = planCtx({ budget: null, mode: plan.mode || st.mode });
+  const p = structuredClone(plan);
+  const cand = {};
+  for (const cat of ['prep', 'hommik', 'snack']) cand[cat] = allRecipes().filter(r => r.cat.includes(cat)).map(r => ({ r, sc: score(r, history, ctx) })).filter(x => isFinite(x.sc));
+  const scOf = id => { const r = recipeById(id); const v = r ? score(r, history, ctx) : 0; return isFinite(v) ? v : 0; };
+  // praegune kulu vektor
+  let vec = STORES.map(() => 0);
+  const cache = new Map();
+  const sc = (s, t, r) => { const k = s.id + t + r.id; if (!cache.has(k)) cache.set(k, slotCost(s, t, r)); return cache.get(k); };
+  for (const s of p.sessions) for (const t of TYPES) { const r = recipeById(s.recipes[t]); if (r) vec = sumVec(vec, sc(s, t, r)); }
+  const swaps = [];
+  const target = budget ?? -Infinity;
+  for (let guard = 0; guard < 40 && Math.min(...vec) > target; guard++) {
+    let best = null;
+    for (const s of p.sessions) {
+      for (const t of TYPES) {
+        if (t === 'ohtu' && s.recipes.ohtu === s.recipes.louna && st.recipesPerPrep === 1) continue;
+        const cur = recipeById(s.recipes[t]);
+        if (!cur) continue;
+        const cat = t === 'louna' || t === 'ohtu' ? 'prep' : t;
+        const linked = st.recipesPerPrep === 1 && cat === 'prep' ? ['louna', 'ohtu'] : [t];
+        const curVec = linked.reduce((v, tt) => sumVec(v, sc(s, tt, recipeById(s.recipes[tt]) || cur)), STORES.map(() => 0));
+        const others = new Set(Object.entries(s.recipes).filter(([k]) => !linked.includes(k)).map(([, v]) => v));
+        for (const { r, sc: rs } of cand[cat]) {
+          if (r.id === cur.id || others.has(r.id)) continue;
+          const nv = linked.reduce((v, tt) => sumVec(v, sc(s, tt, r)), STORES.map(() => 0));
+          const after = sumVec(sumVec(vec, curVec, -1), nv);
+          const saving = Math.min(...vec) - Math.min(...after);
+          if (saving < 0.3) continue;
+          const elsewhere = p.sessions.some(o => o !== s && Object.values(o.recipes).includes(r.id));
+          const loss = Math.max(0, scOf(cur.id) - rs) + (elsewhere ? 8 : 0);
+          const metric = saving / (1 + loss * 0.35);
+          if (!best || metric > best.metric) best = { metric, s, linked, r, after, from: cur.name };
+        }
+      }
+    }
+    if (!best) break;
+    for (const tt of best.linked) best.s.recipes[tt] = best.r.id;
+    best.s.cooked = {};
+    vec = best.after;
+    swaps.push(`${best.from} → ${best.r.name}`);
+  }
+  p.cost = Math.min(...vec);
+  p.budget = budget ?? p.budget ?? null;
+  return { plan: p, swaps, cost: p.cost, ok: budget == null || p.cost <= budget + 0.01 };
+}
+
+// Odavaim võimalik plaan selle nädala struktuuri ja portsjonite juures (eelistusi arvestades)
+export function minPossibleCost(plan) {
+  return optimizeBudget(plan, null).cost;
+}
+
 export function generatePlan(weekStart, opts = {}) {
   const st = { ...planSettings(), ...opts };
   const history = store.get('history', []);
   const ctx = planCtx({ mode: st.mode, budget: st.budget });
   let best = null;
-  const tries = st.budget ? 40 : 1;
+  const tries = st.budget ? 30 : 1;
   for (let i = 0; i < tries; i++) {
     const c = candidate(weekStart, st, history, ctx);
     c.cost = planCost(c).min;
@@ -180,6 +255,12 @@ export function generatePlan(weekStart, opts = {}) {
     if (!best || (ok && (!best.ok || c.q > best.q)) || (!ok && !best.ok && c.cost < best.cost)) { best = c; best.ok = ok; }
   }
   delete best.q; delete best.ok;
+  // ikka üle eelarve: suru odavamaks
+  if (st.budget && best.cost > st.budget) {
+    const o = optimizeBudget(best, st.budget);
+    best = o.plan;
+    best.swaps = o.swaps;
+  }
   best.budget = st.budget || null;
   const newHist = [...history, ...best.sessions.flatMap(s => [s.recipes.louna, s.recipes.ohtu])].slice(-30);
   store.set('history', newHist);

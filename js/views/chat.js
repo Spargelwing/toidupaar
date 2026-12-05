@@ -8,7 +8,7 @@ const QUICK = [
   ['😋 Isu', 'Mul on isu '],
   ['🛒 Ostsime', 'Ostsime täna '],
   ['🏠 Mida kodus olevast teha?', 'Mida saaks teha sellest, mis meil kodus olemas on?'],
-  ['✨ Uus retsept', 'Mõtle välja uus lihtne valgurikas meal prep retsept, mis meile mõlemale võiks meeldida.'],
+  ['🌐 Leia retsepte', 'Leia internetist 3 odavat ja valgurikast meal prep retsepti, mis meile võiksid meeldida, ja lisa need äppi.'],
   ['📅 Järgmine nädal', 'Koosta järgmiseks nädalaks plaan. '],
   ['💶 Odavamaks', 'Kuidas selle nädala ostukorvi odavamaks saada?'],
 ];
@@ -25,6 +25,7 @@ function md(t) {
 function bubble(m) {
   if (m.role === 'user') return `<div class="msg me">${md(m.text)}</div>`;
   return `<div class="msg ai">${m.text ? md(m.text) : (m.busy ? '<span class="typing"><i></i><i></i><i></i></span>' : '')}
+    ${m.busy && m.status ? `<div class="muted small">${h(m.status)}</div>` : ''}
     ${m.notes?.length ? `<div class="notes">${m.notes.map(n => `<span class="note">${h(n)}</span>`).join('')}</div>` : ''}
     ${(m.recipes || []).map(id => recipeById(id)).filter(Boolean).map(r => recipeCard(r)).join('')}</div>`;
 }

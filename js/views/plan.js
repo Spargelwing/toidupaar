@@ -4,7 +4,7 @@ import { names, personCfg, recipeById, nutr, MEAL_TYPES, PEOPLE } from '../nutri
 import {
   getPlan, generatePlan, today, mondayOf, addDays, fmtDate, fmtDateLong, planSettings, prepEstimate,
   sessionBatches, scaledIngredients, fmtAmount, dayTotals, ranked, recipeVerdict, slotFactor,
-  MODES, planCost, cravings,
+  MODES, planCost, cravings, optimizeBudget, minPossibleCost,
 } from '../planner.js';
 import { recipeCard } from './recipes.js';
 
@@ -57,7 +57,9 @@ export function renderPlan() {
   const cr = cravings();
   const costLine = `<div class="psum">💶 Ostukorv ~<b>${eur(pc)}</b>${budget ? ` / eelarve ${eur(budget)}` : ''}
     ${budget ? `<div class="bar-track mt-s"><div class="bar-fill" style="width:${Math.min(100, pc / budget * 100)}%;${pc > budget ? 'background:var(--danger)' : ''}"></div></div>` : ''}
-    ${budget && pc > budget ? `<div class="small warnc">Üle eelarve ${eur(pc - budget)}. Vaheta mõni kallim toit 🔄 või koosta plaan uuesti.</div>` : ''}</div>`;
+    ${budget && pc > budget + 0.01 ? (() => { const mn = minPossibleCost(plan); return `<div class="small warnc">Üle eelarve ${eur(pc - budget)}.</div>
+      ${mn < pc - 0.3 ? `<button class="btn small primary mt-s" data-act="cheaper">💸 Suru eelarvesse</button>` : ''}
+      ${mn > budget ? `<div class="small muted mt-s">Teie portsjonite juures on odavaim võimalik nädal ~${eur(mn)}. Odavamaks saab: lisa odavaid retsepte (🌐 Retseptid → Leia internetist, nt „odavad”), vähenda lihatoite või tõsta eelarvet.</div>` : ''}`; })() : ''}</div>`;
   return `<header class="vh"><h1>Nädala plaan</h1><button class="btn small" data-act="regenPlan">🎲 Uus plaan</button></header>
     <div class="muted center">${fmtDate(plan.weekStart)} – ${fmtDate(addDays(plan.weekStart, days.length - 1))}${plan.mode && MODES[plan.mode] ? ` · ${MODES[plan.mode].l}` : ''}</div>
     <div class="card">${summary}${costLine}</div>
@@ -95,6 +97,14 @@ function genHtml() {
     <p class="muted small">Eelarvega proovib äpp läbi kümneid kombinatsioone ja valib parima, mis eelarvesse mahub. Mõlema peale ~100 € nädalas on realistlik miinimum, ~150 € mugav.</p>
     <div class="row gap wrap mt"><button class="btn primary" data-act="genPlan" data-w="this">See nädal</button><button class="btn" data-act="genPlan" data-w="next">Järgmine nädal</button></div>`;
 }
+on('cheaper', () => {
+  const plan = getPlan();
+  const o = optimizeBudget(plan, planSettings().budget);
+  if (!o.swaps.length) return toast('Odavamaks ei saa, ilma et kasutaksin tagasi lükatud retsepte.');
+  store.set('plan', o.plan);
+  toast(`${o.ok ? 'Mahub eelarvesse' : 'Odavam'}: ~${eur(o.cost)}. Vahetasin: ${o.swaps.join('; ')}`, 6000);
+  rerender();
+});
 on('regenPlan', () => { S.ui.genMode = null; openModal(genHtml(), { cls: 'small' }); });
 on('genMode', el => { S.ui.genMode = el.dataset.m; const b = document.getElementById('gen-budget')?.value; updateModal(genHtml()); if (b != null) document.getElementById('gen-budget').value = b; });
 on('genPlan', el => {
@@ -107,8 +117,8 @@ on('genPlan', el => {
   const plan = generatePlan(ws, { mode, budget });
   store.set('plan', plan);
   closeModal();
-  if (budget && plan.cost > budget) toast(`Plaan valmis, aga odavaim variant on ~${eur(plan.cost)}, eelarvest üle. Proovi „Väga lihtne" või suuremat eelarvet.`, 5000);
-  else toast(`Plaan valmis! 🎉 Ostukorv ~${eur(plan.cost)}`);
+  if (budget && plan.cost > budget + 0.01) toast(`Tegin nii odava kui võimalik: ~${eur(plan.cost)}. Eelarvesse ${eur(budget)} see teie portsjonitega ei mahu. Vaata plaani all soovitusi.`, 6000);
+  else toast(`Plaan valmis! 🎉 Ostukorv ~${eur(plan.cost)}${plan.swaps?.length ? ` (${plan.swaps.length} toitu vahetatud odavamate vastu)` : ''}`, 4000);
   rerender();
 });
 

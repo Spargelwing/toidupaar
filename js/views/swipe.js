@@ -12,7 +12,7 @@ function recipeDeck() {
   const pt = prefs(partner()).recipe;
   return allRecipes()
     .filter(r => me[r.id] === undefined && !blockedBy(r).some(b => b.p === S.me))
-    .map(r => ({ r, sc: (pt[r.id] > 0 ? 100 : 0) + score(r) }))
+    .map(r => ({ r, sc: (pt[r.id] > 0 ? 100 : 0) + (r.web || r.ai ? 25 : 0) + score(r) }))
     .sort((a, b) => b.sc - a.sc)
     .map(x => x.r);
 }
