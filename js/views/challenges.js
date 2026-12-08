@@ -6,6 +6,7 @@ import { names, personCfg, PEOPLE } from '../nutrition.js';
 import { today, addDays, dayMeals, mondayOf, parseIso } from '../planner.js';
 import { eatenTotals } from './today.js';
 import { priv, savePrivate } from './me.js';
+import { floatUp, burst } from '../fx.js';
 
 const CHEERS = ['👏', '💪', '❤️', '🔥', '🥗', '🌟'];
 const WD = ['E', 'T', 'K', 'N', 'R', 'L', 'P'];
@@ -124,7 +125,8 @@ on('cheer', el => {
     arr.push({ from: S.me, to, e: el.dataset.e, t: Date.now() });
     return arr.slice(-30);
   }, []);
+  floatUp(el, el.dataset.e);
   toast(`${el.dataset.e} saadetud!`);
 });
 
-on('cheerSeen', () => { store.local.set('cheerSeen_' + S.me, Date.now()); rerender(); });
+on('cheerSeen', el => { burst(el, ['💚', '✨'], 9); store.local.set('cheerSeen_' + S.me, Date.now()); rerender(); });

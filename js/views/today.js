@@ -1,6 +1,7 @@
 import * as store from '../store.js';
 import { S, on, actions, h, num, bar, openModal, closeModal, rerender, toast } from '../ui.js';
 import { recipeImg } from '../images.js';
+import { burst, confetti } from '../fx.js';
 import { challengeCard, cheersBanner } from './challenges.js';
 import { entryFor, hardDay, MOODS, MOOD_L } from './diary.js';
 import { names, personCfg, nutr, allRecipes, recipeById, emptyN, addN, swipeReminder } from '../nutrition.js';
@@ -116,6 +117,7 @@ on('eat', el => {
   const date = S.ui.todayDate || today();
   const v = el.dataset.v === 'skip' ? 'skip' : Number(el.dataset.v);
   if (v === 'skip' && eatenDoc(S.me)[date]?.[el.dataset.m] !== 'skip') toast('Märgitud vahele. Kui jõuad, võta kasvõi midagi väikest valguga 💚', 4000);
+  const before = eatenTotals(S.me, date).p;
   store.update('eaten_' + S.me, d => {
     d[date] ??= {};
     if (d[date][el.dataset.m] === v) delete d[date][el.dataset.m]; else d[date][el.dataset.m] = v;
@@ -123,7 +125,20 @@ on('eat', el => {
     for (const k of Object.keys(d)) if (k < addDays(today(), -90)) delete d[k];
   }, {});
   rerender();
+  const marked = typeof v === 'number' && eatenDoc(S.me)[date]?.[el.dataset.m] === v;
+  if (marked) {
+    const btn = document.querySelector(`.eat.on[data-m="${el.dataset.m}"]`);
+    btn?.closest('.meal')?.classList.add('pop');
+    burst(btn);
+    celebrate(before, date);
+  }
 });
+
+// konfetti, kui päeva valgu-eesmärk sai just täis
+function celebrate(before, date) {
+  const goal = personCfg(S.me).protein * 0.9;
+  if (goal > 0 && before < goal && eatenTotals(S.me, date).p >= goal) { confetti(); toast('🎉 Valgu-eesmärk täis!', 3000); }
+}
 
 function addExtraEntry(x) {
   const date = S.ui.todayDate || today();
@@ -133,9 +148,13 @@ function addExtraEntry(x) {
 on('quickEat', el => {
   const r = recipeById(el.dataset.id);
   const n = nutr(r, 1);
+  const date = S.ui.todayDate || today();
+  const before = eatenTotals(S.me, date).p;
+  burst(el);
   addExtraEntry({ n: r.name, k: Math.round(n.k), p: Math.round(n.p), c: Math.round(n.c), f: Math.round(n.f) });
   toast('Hästi! Lisatud ✓');
   rerender();
+  celebrate(before, date);
 });
 
 on('delExtra', el => {

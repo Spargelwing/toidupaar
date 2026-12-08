@@ -1,3 +1,4 @@
+import { hideSplash } from './fx.js';
 import * as store from './store.js';
 import { S, actions, setRenderer, rerender, modalOpen, h, on } from './ui.js';
 import { renderToday } from './views/today.js';
@@ -32,6 +33,7 @@ function render() {
   }
   const tab = TABS.find(t => t.id === S.tab) || TABS[0];
   const scroll = view.scrollTop;
+  view.classList.toggle('enter', !S.keepScroll); // sissetuleku animatsioon ainult vaate vahetamisel
   try {
     view.innerHTML = tab.render();
   } catch (e) {
@@ -111,6 +113,7 @@ async function boot() {
   }
   store.startSync();
   render();
+  hideSplash();
   // värskenda „Täna" vaadet iga minut (järgmine söögikord, hilinemised)
   setInterval(() => { if (S.tab === 'tana' && !modalOpen() && document.visibilityState === 'visible') render(); }, 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
