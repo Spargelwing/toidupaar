@@ -22,7 +22,7 @@ function eatenDoc(p) { return store.get('eaten_' + p, {}); }
 export function eatenTotals(p, date) {
   const e = eatenDoc(p)[date] || {};
   const t = emptyN();
-  for (const m of dayMeals(p, date)) if (e[m.meal.id]) addN(t, m.n, e[m.meal.id]);
+  for (const m of dayMeals(p, date)) if (typeof e[m.meal.id] === 'number') addN(t, m.n, e[m.meal.id]); // 'skip' = vahele jäetud
   for (const x of e.extra || []) addN(t, { k: x.k, p: x.p, c: x.c || 0, f: x.f || 0 });
   return t;
 }
@@ -76,15 +76,16 @@ export function renderToday() {
     const val = e[m.meal.id];
     const late = overdue.includes(m);
     const r = m.recipe;
-    return `<div class="meal ${val ? 'done' : ''} ${next === m ? 'next' : ''} ${late ? 'late' : ''}">
+    return `<div class="meal ${val === 'skip' ? 'skipped' : val ? 'done' : ''} ${next === m ? 'next' : ''} ${late ? 'late' : ''}">
       <div class="mtime">${h(m.meal.time)}</div>
       <div class="mbody" ${r ? `data-act="showRecipe" data-id="${h(r.id)}"` : ''}>
-        <div class="mname">${h(m.meal.name)}${next === m ? ' <span class="badge">⏰ järgmine</span>' : ''}${late ? ' <span class="badge no">unustasid?</span>' : ''}</div>
+        <div class="mname">${h(m.meal.name)}${next === m ? ' <span class="badge">⏰ järgmine</span>' : ''}${late ? ' <span class="badge no">unustasid?</span>' : ''}${val === 'skip' ? ' <span class="badge no">vahele jäetud</span>' : ''}</div>
         ${r ? `<div class="mrec">${recipeImg(r, 'sthumb rimg')} ${h(r.name)}</div>
         <div class="mmeta">${num(m.factor, 2)} portsj. · ${num(m.n.k)} kcal · <b>${num(m.n.p)} g valku</b></div>` : '<div class="muted">Plaanis pole</div>'}
       </div>
       ${r ? `<div class="mbtns"><button class="eat ${val === 1 ? 'on' : ''}" data-act="eat" data-m="${m.meal.id}" data-v="1" aria-label="Söödud">✓</button>
-        <button class="eat half ${val === 0.5 ? 'on' : ''}" data-act="eat" data-m="${m.meal.id}" data-v="0.5" aria-label="Pool">½</button></div>` : ''}
+        <button class="eat half ${val === 0.5 ? 'on' : ''}" data-act="eat" data-m="${m.meal.id}" data-v="0.5" aria-label="Pool">½</button>
+        <button class="eat skip ${val === 'skip' ? 'on' : ''}" data-act="eat" data-m="${m.meal.id}" data-v="skip" aria-label="Jätsin vahele">vahele</button></div>` : ''}
     </div>`;
   }).join('');
 
@@ -113,7 +114,8 @@ on('dayNav', el => { S.ui.todayDate = addDays(S.ui.todayDate || today(), Number(
 
 on('eat', el => {
   const date = S.ui.todayDate || today();
-  const v = Number(el.dataset.v);
+  const v = el.dataset.v === 'skip' ? 'skip' : Number(el.dataset.v);
+  if (v === 'skip' && eatenDoc(S.me)[date]?.[el.dataset.m] !== 'skip') toast('Märgitud vahele. Kui jõuad, võta kasvõi midagi väikest valguga 💚', 4000);
   store.update('eaten_' + S.me, d => {
     d[date] ??= {};
     if (d[date][el.dataset.m] === v) delete d[date][el.dataset.m]; else d[date][el.dataset.m] = v;

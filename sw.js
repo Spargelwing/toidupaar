@@ -1,5 +1,5 @@
 // Võrk-enne-vahemälu: alati värske versioon, kui internet on olemas; offline töötab vahemälust.
-const CACHE = 'toidupaar-v6';
+const CACHE = 'toidupaar-v7';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));

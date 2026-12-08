@@ -4,7 +4,7 @@ import { allRecipes, recipeById, nutr, ingMap, allIngredients, names, PEOPLE, ME
 import { prefs, recipeVerdict, slotFactor, getPlan, fmtDate, scaledIngredients, fmtAmount, blockedBy, ranked } from '../planner.js';
 import { SECTIONS } from '../data/ingredients.js';
 import { suggestRecipe } from '../ai.js';
-import { importWebRecipes } from '../webrecipes.js';
+import { importWebRecipes, importRecipeFrom, cleanUrl } from '../webrecipes.js';
 import { openCook } from './cook.js';
 import { recipeImg, imageDoc, setOwnPhoto, regenerate, removeImage, pending } from '../images.js';
 
@@ -47,6 +47,7 @@ export function renderRecipes() {
   return `<header class="vh"><h1>Retseptid</h1>
     <div class="row gap"><button class="btn small" data-act="newRecipe">+ Uus</button><button class="btn small accent" data-act="aiRecipe">✨ AI</button></div></header>
     <button class="btn block primary" data-act="webImport">🌐 Leia retsepte internetist</button>
+    <button class="btn block mt-s" data-act="linkImport">🔗 Lisa retsept lingilt</button>
     <input class="search" type="search" placeholder="Otsi retsepti või toiduainet…" value="${h(S.ui.rq || '')}" data-input="recipeSearch">
     <div class="chips">${FILTERS.map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="recipeFilter" data-f="${k}">${l}</button>`).join('')}</div>
     <div class="list" id="rlist">${listHtml()}</div>`;
@@ -411,6 +412,47 @@ on('webImport', () => {
       out.innerHTML = `<div class="warn">Viga: ${h(st === 401 ? 'API võti on vale (Seaded → AI).' : st === 429 ? 'Liiga palju päringuid või kululimiit täis.' : err.message || err)}</div>`;
     } finally {
       btn.disabled = false; btn.textContent = 'Otsi veel';
+    }
+  });
+});
+on('linkImport', () => {
+  const key = store.local.get('aikey');
+  if (!key) return openModal(`<h2>🔗 Retsept lingilt</h2><p>Selleks on vaja Anthropicu API võtit (⚙️ Seaded → AI).</p><button class="btn primary" data-act="openSettings">Ava seaded</button>`, { cls: 'small' });
+  const body = openModal(`<h2>🔗 Retsept lingilt</h2>
+    <p class="muted small">Kleebi retseptilehe link. AI loeb sealt koostisosad ja valmistamise juhised, tõlgib vajadusel eesti keelde ning arvutab kalorid ja valgu.</p>
+    <form class="form" id="link-form">
+      <label>Link<input name="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…"></label>
+      <details><summary class="small">Leht ei avane? (nt Instagram, TikTok) Kleebi tekst</summary>
+        <label>Retsepti tekst<textarea name="text" rows="6" placeholder="Koostisosad ja valmistamine…"></textarea></label></details>
+      <button class="btn primary block">Lisa retsept</button>
+      <div class="muted small">Võtab umbes minuti ja maksab mõned sendid.</div>
+    </form><div id="link-out"></div>`);
+  body.querySelector('#link-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.target;
+    const url = cleanUrl(form.url.value);
+    const text = form.text.value.trim();
+    if (!url && !text) return toast(form.url.value.trim() ? 'See ei näe välja nagu link' : 'Kleebi link või retsepti tekst');
+    const btn = form.querySelector('button.primary');
+    const out = body.querySelector('#link-out');
+    const show = t => { out.innerHTML = `<div class="card small">${h(t)}</div>`; };
+    btn.disabled = true; btn.textContent = 'Loen…';
+    show('🤖 Alustan…');
+    try {
+      const r = await importRecipeFrom({ apiKey: key, url, text, onProgress: show });
+      if (r.saved.length) {
+        form.reset();
+        out.innerHTML = `<div class="card info">✅ Lisatud${r.newIngs.length ? ` (uued toiduained: ${r.newIngs.map(h).join(', ')})` : ''}. Puuduta, et vaadata:</div>
+          <div class="list">${r.saved.map(x => recipeCard(x)).join('')}</div>`;
+        rerender();
+      } else {
+        out.innerHTML = `<div class="warn">Retsepti ei õnnestunud lisada. ${h(r.summary || '')}${text ? '' : ' Proovi kleepida retsepti tekst (ava ülal „Leht ei avane?").'}</div>`;
+      }
+    } catch (err) {
+      const st = err?.status;
+      out.innerHTML = `<div class="warn">Viga: ${h(st === 401 ? 'API võti on vale (Seaded → AI).' : st === 429 ? 'Liiga palju päringuid või kululimiit täis.' : err.message || err)}</div>`;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Lisa retsept';
     }
   });
 });

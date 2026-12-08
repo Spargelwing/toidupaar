@@ -20,7 +20,7 @@ export function proteinHit(p, d) {
 function allMarked(p, d) {
   const ms = dayMeals(p, d);
   const e = eaten(p)[d] || {};
-  return ms.length > 0 && ms.every(m => e[m.meal.id]);
+  return ms.length > 0 && ms.every(m => typeof e[m.meal.id] === 'number');
 }
 function trained(p, d) {
   if (p === S.me && priv()) return (priv().data.workouts || []).some(w => w.d === d);
@@ -68,8 +68,8 @@ export function challengeCard() {
     ${rows}
     <div class="mt-s">
       ${goalRow('🥩', 'Mõlemad said valgu kätte', both, 5)}
-      ${goalRow('✅', `${h(nm[S.me])}: kõik söögikorrad märgitud`, per[S.me].marked, 5)}
-      ${goalRow('✅', `${h(nm[pt])}: kõik söögikorrad märgitud`, per[pt].marked, 5)}
+      ${goalRow('✅', `${h(nm[S.me])}: kõik söögikorrad söödud`, per[S.me].marked, 5)}
+      ${goalRow('✅', `${h(nm[pt])}: kõik söögikorrad söödud`, per[pt].marked, 5)}
       ${trainBoth ? goalRow('🏋️', 'Trennid kokku', per.a.train + per.b.train, 5) : ''}
     </div>
     ${sp?.lossPct != null ? `<div class="small mt-s">🎉 ${h(nm[pt])} on kaotanud <b>${num(sp.lossPct, 1)}%</b> algkaalust</div>` : ''}

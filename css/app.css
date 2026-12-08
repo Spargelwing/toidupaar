@@ -354,3 +354,8 @@ main#view { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling
 body.onboarding #tabbar { display: none; }
 .rowck { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
 .chatform { bottom: 0; }
+/* v8: vahele jäetud söögikord */
+.eat.skip { height: 24px; font-size: 9px; font-weight: 600; color: var(--muted); padding: 0; }
+.eat.skip.on { background: var(--danger); border-color: var(--danger); color: #fff; }
+.meal.skipped { opacity: .65; }
+.meal.skipped .mrec, .meal.skipped .mmeta { text-decoration: line-through; }
