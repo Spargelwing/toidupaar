@@ -172,7 +172,7 @@ function storeCostPerServing(r) {
 }
 function slotServings(session, type, r) {
   let n = 0;
-  for (const p of PEOPLE) for (const meal of personCfg(p).meals) if (meal.type === type) n += slotFactor(p, meal, r) * session.days.length;
+  for (const p of PEOPLE) for (const meal of personCfg(p).meals) if (meal.type === type) n += slotFactor(p, meal, r) * session.days.filter(d => !isAway(p, d, meal.id)).length;
   return n;
 }
 function slotCost(session, type, r) {
@@ -286,10 +286,14 @@ export function sortedMeals(p) {
   return [...personCfg(p).meals].sort((a, b) => a.time.localeCompare(b.time));
 }
 
+// kas inimene sööb selle korra mujal (nt lõuna tööl)
+export function isAway(p, date, mealId) { return !!store.get('away', {})[date]?.[p]?.includes(mealId); }
+
 export function dayMeals(p, date) {
   const s = sessionForDate(date);
   if (!s) return [];
   return sortedMeals(p).map(meal => {
+    if (isAway(p, date, meal.id)) return { meal, recipe: null, factor: 0, n: emptyN(), away: true };
     const recipe = recipeById(s.recipes[meal.type]);
     if (!recipe) return { meal, recipe: null, factor: 0, n: emptyN() };
     const factor = slotFactor(p, meal, recipe);
@@ -309,7 +313,7 @@ export function sessionBatches(session) {
       for (const meal of personCfg(p).meals) {
         const rid = session.recipes[meal.type];
         const r = recipeById(rid);
-        if (!r) continue;
+        if (!r || isAway(p, date, meal.id)) continue;
         const f = slotFactor(p, meal, r);
         acc[rid] ??= { recipe: r, servings: 0, types: new Set(), pp: { a: { boxes: 0, sum: 0 }, b: { boxes: 0, sum: 0 } } };
         acc[rid].servings += f;

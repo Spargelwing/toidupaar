@@ -394,3 +394,13 @@ body.onboarding #tabbar { display: none; }
   #splash, #splash *, #view.enter > *, #view.enter .bar-fill, .meal.pop, .tab.on > span { animation: none !important; transition: none !important; }
   .sp-orbit { display: none; }
 }
+/* v10: kes mida sööb + Barbora */
+.attgrid { display: grid; gap: 4px; align-items: center; margin-top: 8px; }
+.atth { font-size: 11px; text-align: center; color: var(--muted); overflow: hidden; white-space: nowrap; }
+.attd { line-height: 1.1; } .attd small { display: block; color: var(--muted); font-size: 10px; }
+.attc { height: 36px; border-radius: 10px; border: 1px solid var(--primary); background: var(--primary-2); color: var(--primary); font-weight: 700; }
+.attc.away { background: var(--bg); border-color: var(--line); color: var(--muted); }
+.bbrow { display: grid; grid-template-columns: auto 1fr auto 34px; gap: 8px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.bbrow input { width: 22px; height: 22px; }
+.bbrow.done .bbname { opacity: .45; text-decoration: line-through; }
+.bbrow a.btn, .modal a.btn { text-decoration: none; text-align: center; }

@@ -72,7 +72,7 @@ async function handle(row: any, d: Record<string, any>, now: ReturnType<typeof n
   let n = 0;
 
   for (const m of person.meals || DEFAULT_MEALS) {
-    if (eaten[m.id]) continue;
+    if (eaten[m.id] || d.away?.[now.date]?.[p]?.includes(m.id)) continue; // söödud, vahele jäetud või sööb mujal
     const late = now.min - toMin(m.time);
     const rec = session ? rn[session.recipes?.[m.type]] : null;
     if (pr.meals && late >= 0 && late < WINDOW)

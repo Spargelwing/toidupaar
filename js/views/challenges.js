@@ -19,7 +19,7 @@ export function proteinHit(p, d) {
   return target > 0 && eatenTotals(p, d).p >= target * 0.9;
 }
 function allMarked(p, d) {
-  const ms = dayMeals(p, d);
+  const ms = dayMeals(p, d).filter(m => !m.away);
   const e = eaten(p)[d] || {};
   return ms.length > 0 && ms.every(m => typeof e[m.meal.id] === 'number');
 }

@@ -3,6 +3,7 @@ import { S, on, actions, h, num, bar, openModal, closeModal, rerender, toast } f
 import { recipeImg } from '../images.js';
 import { burst, confetti } from '../fx.js';
 import { challengeCard, cheersBanner } from './challenges.js';
+import './attend.js';
 import { entryFor, hardDay, MOODS, MOOD_L } from './diary.js';
 import { names, personCfg, nutr, allRecipes, recipeById, emptyN, addN, swipeReminder } from '../nutrition.js';
 import { dayMeals, today, addDays, fmtDateLong, getPlan, ranked, prefs, mondayOf, parseIso } from '../planner.js';
@@ -69,8 +70,8 @@ export function renderToday() {
   const tot = eatenTotals(p, date);
   const planned = meals.reduce((t, m) => addN(t, m.n), emptyN());
   const nowM = minutes(nowHM());
-  const next = isToday ? meals.find(m => !e[m.meal.id] && minutes(m.meal.time) >= nowM - 30) : null;
-  const overdue = isToday ? meals.filter(m => !e[m.meal.id] && nowM - minutes(m.meal.time) > 60) : [];
+  const next = isToday ? meals.find(m => !m.away && !e[m.meal.id] && minutes(m.meal.time) >= nowM - 30) : null;
+  const overdue = isToday ? meals.filter(m => !m.away && !e[m.meal.id] && nowM - minutes(m.meal.time) > 60) : [];
   const tip = TIPS[(new Date(date).getDate()) % TIPS.length];
 
   const mealRows = meals.map(m => {
@@ -82,11 +83,12 @@ export function renderToday() {
       <div class="mbody" ${r ? `data-act="showRecipe" data-id="${h(r.id)}"` : ''}>
         <div class="mname">${h(m.meal.name)}${next === m ? ' <span class="badge">⏰ järgmine</span>' : ''}${late ? ' <span class="badge no">unustasid?</span>' : ''}${val === 'skip' ? ' <span class="badge no">vahele jäetud</span>' : ''}</div>
         ${r ? `<div class="mrec">${recipeImg(r, 'sthumb rimg')} ${h(r.name)}</div>
-        <div class="mmeta">${num(m.factor, 2)} portsj. · ${num(m.n.k)} kcal · <b>${num(m.n.p)} g valku</b></div>` : '<div class="muted">Plaanis pole</div>'}
+        <div class="mmeta">${num(m.factor, 2)} portsj. · ${num(m.n.k)} kcal · <b>${num(m.n.p)} g valku</b></div>` : m.away ? '<div class="muted">🏢 Sööd mujal</div>' : '<div class="muted">Plaanis pole</div>'}
       </div>
       ${r ? `<div class="mbtns"><button class="eat ${val === 1 ? 'on' : ''}" data-act="eat" data-m="${m.meal.id}" data-v="1" aria-label="Söödud">✓</button>
         <button class="eat half ${val === 0.5 ? 'on' : ''}" data-act="eat" data-m="${m.meal.id}" data-v="0.5" aria-label="Pool">½</button>
         <button class="eat skip ${val === 'skip' ? 'on' : ''}" data-act="eat" data-m="${m.meal.id}" data-v="skip" aria-label="Jätsin vahele">vahele</button></div>` : ''}
+      ${m.away ? '<div class="mbtns"><button class="eat skip" data-act="addExtra">+ sõin</button></div>' : ''}
     </div>`;
   }).join('');
 
@@ -105,6 +107,7 @@ export function renderToday() {
       ${meals.length ? `<div class="muted small mt-s">Plaani järgi tuleb täna ${num(planned.k)} kcal ja ${num(planned.p)} g valku.</div>` : ''}
     </div>
     ${meals.length ? `<div class="meals">${mealRows}</div>` : `<div class="card empty">Selle päeva jaoks pole veel plaani.<br><button class="btn primary mt" data-act="goTab" data-tab="plaan">📅 Koosta nädala plaan</button></div>`}
+    ${meals.length ? '<button class="btn block ghost mt-s" data-act="attend">👥 Muuda, mida kodus sööd</button>' : ''}
     ${extras ? `<h3>Lisaks söödud</h3><div class="card">${extras}</div>` : ''}
     <button class="btn block ghost mt" data-act="addExtra">+ Sõin midagi muud</button>
     ${isToday ? challengeCard() : ''}

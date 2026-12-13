@@ -4,11 +4,12 @@ import { names, personCfg, recipeById, nutr, MEAL_TYPES, PEOPLE } from '../nutri
 import {
   getPlan, generatePlan, today, mondayOf, addDays, fmtDate, fmtDateLong, planSettings, prepEstimate,
   sessionBatches, scaledIngredients, fmtAmount, dayTotals, ranked, recipeVerdict, slotFactor,
-  MODES, planCost, cravings, optimizeBudget, minPossibleCost,
+  MODES, planCost, cravings, optimizeBudget, minPossibleCost, isAway, sortedMeals,
 } from '../planner.js';
 import { recipeCard } from './recipes.js';
 import { recipeImg } from '../images.js';
 import { openCook } from './cook.js';
+import './attend.js';
 
 const ORDER = ['hommik', 'louna', 'snack', 'ohtu'];
 
@@ -40,7 +41,7 @@ export function renderPlan() {
   if (!plan) {
     return `<header class="vh"><h1>Nädala plaan</h1></header>
       <div class="card empty"><div class="big">📅</div>Plaan puudub.<br>Äpp valib retseptid, mis <b>mõlemale</b> meeldivad (swipe'i neid!), ja arvutab kummalegi õige portsjoni.
-      <div class="row gap wrap center mt"><button class="btn primary" data-act="regenPlan">📅 Koosta plaan</button></div></div>
+      <div class="row gap wrap center mt"><button class="btn primary" data-act="regenPlan">📅 Koosta plaan</button><button class="btn" data-act="attend">👥 Kes mida sööb</button></div></div>
       ${settingsCard(st)}`;
   }
   const days = plan.sessions.flatMap(s => s.days);
@@ -50,9 +51,11 @@ export function renderPlan() {
   }));
   const summary = PEOPLE.map(p => {
     const c = personCfg(p);
-    const lowP = avg[p].p < c.protein * 0.9;
+    // mujal söödud kordi ei loeta: võrdleme ainult kodus söödava osaga
+    const home = days.reduce((t, d) => t + sortedMeals(p).reduce((a, m) => a + (isAway(p, d, m.id) ? 0 : m.share / 100), 0), 0) / days.length;
+    const lowP = avg[p].p < c.protein * home * 0.9;
     return `<div class="psum"><b>${h(nm[p])}</b>: ~${num(avg[p].k)} kcal / ${num(avg[p].p)} g valku päevas
-      <span class="muted">(eesmärk ${c.kcal} / ${c.protein} g)</span>${lowP ? '<div class="small warnc">Valku jääb veidi puudu. Lisa proteiinijook või skyr vahepalaks.</div>' : ''}</div>`;
+      <span class="muted">(eesmärk ${c.kcal} / ${c.protein} g${home < 0.99 ? `, sellest kodus ~${num(home * 100)}%` : ''})</span>${lowP ? '<div class="small warnc">Valku jääb veidi puudu. Lisa proteiinijook või skyr vahepalaks.</div>' : ''}</div>`;
   }).join('');
   const pc = planCost(plan).min;
   const budget = st.budget;
@@ -65,6 +68,7 @@ export function renderPlan() {
   return `<header class="vh"><h1>Nädala plaan</h1><button class="btn small" data-act="regenPlan">🎲 Uus plaan</button></header>
     <div class="muted center">${fmtDate(plan.weekStart)} – ${fmtDate(addDays(plan.weekStart, days.length - 1))}${plan.mode && MODES[plan.mode] ? ` · ${MODES[plan.mode].l}` : ''}</div>
     <div class="card">${summary}${costLine}</div>
+    <button class="btn block" data-act="attend">👥 Kes mida sööb</button>
     ${cr.length ? `<div class="card info small">😋 Isud: ${cr.map(c => h(c.text)).join(', ')}. Neid arvestatakse järgmise plaani koostamisel.</div>` : ''}
     ${plan.sessions.map(sessionCard).join('')}
     <button class="btn block mt" data-act="goTab" data-tab="ostud">🛒 Vaata ostunimekirja</button>
@@ -93,6 +97,7 @@ function genHtml() {
   const st = planSettings();
   const mode = S.ui.genMode || st.mode || 'tavaline';
   return `<h2>📅 Koosta plaan</h2>
+    <button class="btn block" data-act="attend">👥 Kes mida sööb (nt lõuna tööl)</button>
     <h3>Milline nädal tuleb?</h3>
     <div class="list">${Object.entries(MODES).map(([k, m]) => `<button class="modeopt ${mode === k ? 'on' : ''}" data-act="genMode" data-m="${k}"><b>${m.l}</b><span class="muted small">${m.d}</span></button>`).join('')}</div>
     <label class="mt">Eelarve nädalaks (€)<input type="number" inputmode="decimal" id="gen-budget" value="${st.budget || ''}" placeholder="piiranguta"></label>
