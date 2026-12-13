@@ -1,14 +1,22 @@
-// Barbora abiline: käib ostunimekirja asjad ükshaaval läbi, avab otsingu või sinu salvestatud toote.
+// Barbora abiline: käib ostunimekirja asjad ükshaaval läbi ja avab toote (teie salvestatud, valmis lingi või otsingu).
 // Barboral pole avalikku liidest, seega korvi paneb inimene ise. Ühine dokument barbora: { id: { url, g } }
 import * as store from '../store.js';
 import { S, on, h, openModal, updateModal, closeModal, rerender, toast } from '../ui.js';
-import { fmtAmount } from '../planner.js';
+import { BARBORA_LINKS } from '../data/barbora-links.js';
 
 let list = []; // [{ key, id, name, amount, g }]
 let toggle = null; // (key, checked) => void
 let isDone = null;
 
 const saved = () => store.get('barbora', {});
+
+// teie salvestatud toode > valmis link; valmis lingi paki suurus arvutatakse lingist, kui pole kirjas
+export function productFor(id) {
+  const own = id ? saved()[id] : null;
+  if (own) return { ...own, own: true };
+  const d = id ? BARBORA_LINKS[id] : null;
+  return d ? { ...d, g: d.g || packFromUrl(d.url) } : null;
+}
 
 // „Veisehakkliha (10%)" → „Veisehakkliha"
 export const searchTerm = name => String(name).split(/[(/,]/)[0].trim();
@@ -35,14 +43,14 @@ export function cleanBarboraUrl(raw) {
 }
 
 function rowHtml(x) {
-  const s = x.id ? saved()[x.id] : null;
+  const s = productFor(x.id);
   const done = isDone(x.key);
   const packs = s?.g && x.g ? Math.ceil(x.g / s.g - 0.05) || 1 : null;
   return `<div class="bbrow ${done ? 'done' : ''}">
     <input type="checkbox" ${done ? 'checked' : ''} data-change="bbCheck" data-key="${h(x.key)}" aria-label="Korvis">
-    <div class="bbname"><b>${h(x.name)}</b><div class="muted small">${h(x.amount || '')}${packs ? ` → <b>${packs} pakki</b> (${s.g >= 1000 ? s.g / 1000 + ' kg' : s.g + ' g'})` : ''}</div></div>
-    <a class="btn small ${s ? 'primary' : ''}" href="${h(s?.url || searchUrl(x.name))}" target="_blank" rel="noopener">${s ? '📌 Ava' : '🔎 Otsi'}</a>
-    ${x.id ? `<button class="iconbtn" data-act="bbPin" data-id="${h(x.id)}" aria-label="Salvesta minu toode">${s ? '✎' : '📌'}</button>` : '<span></span>'}
+    <div class="bbname"><b>${h(x.name)}</b><div class="muted small">${h(x.amount || '')}${packs ? ` → <b>${packs} ${packs === 1 ? 'pakk' : 'pakki'}</b> (${h(s.label || (s.g >= 1000 ? s.g / 1000 + ' kg' : s.g + ' g'))})` : ''}</div></div>
+    <a class="btn small ${s ? 'primary' : ''}" href="${h(s?.url || searchUrl(x.name))}" target="_blank" rel="noopener">${s ? (s.own ? '📌 Ava' : 'Ava') : '🔎 Otsi'}</a>
+    ${x.id ? `<button class="iconbtn" data-act="bbPin" data-id="${h(x.id)}" aria-label="Salvesta minu toode">${s?.own ? '✎' : '📌'}</button>` : '<span></span>'}
   </div>`;
 }
 
@@ -51,8 +59,8 @@ function html() {
   const next = left[0];
   return `<h2>🛒 Telli Barborast</h2>
     <div class="bar-track"><div class="bar-fill" style="width:${list.length ? (1 - left.length / list.length) * 100 : 0}%"></div></div>
-    <div class="muted small mt-s">${list.length - left.length} / ${list.length} korvis. Ava toode, lisa Barboras korvi ja tee siin linnuke. 📌 salvestab teie lemmiktoote, et järgmine kord avaneks kohe õige.</div>
-    ${next ? `<a class="btn primary block mt-s" href="${h(saved()[next.id]?.url || searchUrl(next.name))}" target="_blank" rel="noopener">Järgmine: ${h(searchTerm(next.name))} →</a>` : '<div class="card info center">🎉 Kõik korvis! Vali Barboras tarneaeg ja maksa.</div>'}
+    <div class="muted small mt-s">${list.length - left.length} / ${list.length} korvis. Ava toode, lisa Barboras korvi ja tee siin linnuke. Sobib mõni muu toode paremini? Salvesta see 📌 nupuga.</div>
+    ${next ? `<a class="btn primary block mt-s" href="${h(productFor(next.id)?.url || searchUrl(next.name))}" target="_blank" rel="noopener">Järgmine: ${h(searchTerm(next.name))} →</a>` : '<div class="card info center">🎉 Kõik korvis! Vali Barboras tarneaeg ja maksa.</div>'}
     <div class="mt-s">${list.map(rowHtml).join('')}</div>
     <button class="btn block ghost mt-s" data-act="bbCopy">📋 Kopeeri nimekiri tekstina</button>`;
 }
