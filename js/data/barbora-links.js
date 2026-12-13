@@ -103,7 +103,6 @@ const L = {
   kuskuss: 'kuskus-well-done-400-g',
   odratang: 'odrakruup-veski-mati-500-g',
   tatar: 'tatar-tartu-mill-1-kg',
-  laatsed: 'laatsed-well-done-400-g',
   rohlaatsed: 'laatsed-well-done-400-g',
   kuivherned: 'poolitatud-herned-extra-line-800-g',
   tortilla: ['taistera-tortilla-eesti-pagar-360-g', 360, '6 tk'],
