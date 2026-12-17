@@ -3,7 +3,6 @@ import { S, on, h, num, eur, openModal, closeModal, rerender, toast } from '../u
 import { invalidateIngCache, allIngredients, ingMap } from '../nutrition.js';
 import { getPlan, shoppingItems, fmtAmount, cost, STORES, fmtDate, planSettings, homeStock, cravings, today, addDays, mondayOf } from '../planner.js';
 import { SECTIONS } from '../data/ingredients.js';
-import { openBarbora } from './barbora.js';
 
 function shopDoc() { return { checked: {}, manual: [], ...store.get('shopping', {}) }; }
 
@@ -59,7 +58,6 @@ export function renderShop() {
       ${budget ? `<div class="mt-s ${totals[storeIdx] > budget ? 'warnc' : 'okc'}">💶 Eelarve ${eur(budget)}: ${totals[storeIdx] > budget ? `${['Maximas', 'Rimis', 'Prismas'][storeIdx]} üle ${eur(totals[storeIdx] - budget)}` : `mahub, jääb ${eur(budget - totals[storeIdx])}`}</div>` : ''}
       <div class="muted small mt-s">Kui osta iga asi sealt, kus see on odavaim: <b>${eur(best)}</b>. Hinnad on ligikaudsed: puuduta hinda, et seda muuta. Arvestatud on täpne kogus, mitte terve pakk.</div>
     </div>
-    <button class="btn block primary" data-act="barbora">🛒 Telli Barborast</button>
     ${sections}
     ${pantry.length ? `<details class="card"><summary>🧂 Kontrolli, kas kodus on olemas (${pantry.length})</summary>
       ${pantry.map(x => `<label class="shoprow ${ck(x.id) ? 'checked' : ''}"><input type="checkbox" ${ck(x.id) ? 'checked' : ''} data-change="shopCheck" data-id="${x.id}"><span class="sname2">${h(x.ing.name)}</span><span class="samt">${fmtAmount(x.ing, x.g)}</span></label>`).join('')}</details>` : ''}`}
@@ -117,29 +115,6 @@ export function mountShop() {
   });
 }
 
-on('barbora', () => {
-  const plan = getPlan();
-  const scope = S.ui.shopScope || 'all';
-  const wk = plan?.weekStart || '';
-  const homeG = {};
-  for (const x of homeStock()) if (x.ing) homeG[x.ing] = (homeG[x.ing] ?? 0) + (x.g ?? Infinity);
-  const order = k => SECTIONS[k]?.order ?? 99;
-  const items = shoppingItems(plan, scope === 'all' ? null : [scope])
-    .map(x => ({ ...x, g: Math.max(0, x.g - (homeG[x.id] || 0)) }))
-    .filter(x => x.g > 0.5 && !x.ing.pantry)
-    .sort((a, b) => order(a.ing.sec) - order(b.ing.sec) || a.ing.name.localeCompare(b.ing.name))
-    .map(x => ({ key: `${wk}:${scope}:${x.id}`, id: x.id, name: x.ing.name, amount: fmtAmount(x.ing, x.g), g: x.g }));
-  shopDoc().manual.forEach((m, i) => items.push({ key: 'm:' + i, id: null, name: m.name, amount: '', g: 0 }));
-  if (!items.length) return toast('Nimekiri on tühi');
-  const isDone = key => key.startsWith('m:') ? !!shopDoc().manual[Number(key.slice(2))]?.done : !!shopDoc().checked[key];
-  openBarbora(items, (key, checked) => {
-    store.update('shopping', d => {
-      d.checked ??= {};
-      if (key.startsWith('m:')) d.manual[Number(key.slice(2))].done = checked;
-      else if (checked) d.checked[key] = 1; else delete d.checked[key];
-    }, shopDoc());
-  }, isDone);
-});
 on('homeDel', el => { store.update('home', l => l.filter(x => x.id !== el.dataset.id), []); rerender(); });
 on('craveDel', el => { store.update('cravings', l => l.filter(x => x.id !== el.dataset.id), []); rerender(); });
 on('spendDel', el => { store.update('spend', l => l.filter(x => x.id !== el.dataset.id), []); rerender(); });

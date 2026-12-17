@@ -3,8 +3,6 @@ import { S, on, h, num, EQ, CAT, openModal, updateModal, closeModal, toast, conf
 import { allRecipes, recipeById, nutr, ingMap, allIngredients, names, PEOPLE, MEAL_TYPES, invalidateIngCache, personCfg, isBuiltin } from '../nutrition.js';
 import { prefs, recipeVerdict, slotFactor, getPlan, fmtDate, scaledIngredients, fmtAmount, blockedBy, ranked } from '../planner.js';
 import { SECTIONS } from '../data/ingredients.js';
-import { suggestRecipe } from '../ai.js';
-import { importWebRecipes, importRecipeFrom, cleanUrl } from '../webrecipes.js';
 import { openCook } from './cook.js';
 import { recipeImg, imageDoc, setOwnPhoto, regenerate, removeImage, pending } from '../images.js';
 
@@ -45,9 +43,7 @@ function listHtml() {
 export function renderRecipes() {
   const f = S.ui.rf || 'all';
   return `<header class="vh"><h1>Retseptid</h1>
-    <div class="row gap"><button class="btn small" data-act="newRecipe">+ Uus</button><button class="btn small accent" data-act="aiRecipe">✨ AI</button></div></header>
-    <button class="btn block primary" data-act="webImport">🌐 Leia retsepte internetist</button>
-    <button class="btn block mt-s" data-act="linkImport">🔗 Lisa retsept lingilt</button>
+    <div class="row gap"><button class="btn small" data-act="newRecipe">+ Uus</button></div></header>
     <input class="search" type="search" placeholder="Otsi retsepti või toiduainet…" value="${h(S.ui.rq || '')}" data-input="recipeSearch">
     <div class="chips">${FILTERS.map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="recipeFilter" data-f="${k}">${l}</button>`).join('')}</div>
     <div class="list" id="rlist">${listHtml()}</div>`;
@@ -329,133 +325,6 @@ on('newIngredient', () => {
   });
 });
 
-// ---------- AI ----------
-on('aiRecipe', () => {
-  const key = store.local.get('aikey');
-  if (!key) {
-    openModal(`<h2>✨ AI retseptiideed</h2>
-      <p>AI koostab uue retsepti teie maitse-eelistuste põhjal, kasutades äpi toiduaineid, nii et toitained arvutatakse automaatselt.</p>
-      <p>Selleks on vaja Anthropicu API-võtit (maksab ~2–5 senti soovituse kohta). Võtme saab lisada <b>Seaded → AI</b> all. Võti salvestatakse ainult selles telefonis.</p>
-      <button class="btn primary" data-act="openSettings">Ava seaded</button>`, { cls: 'small' });
-    return;
-  }
-  const body = openModal(`<h2>✨ AI retseptiidee</h2>
-    <form class="form" id="ai-form">
-      <label>Mis tüüpi?<select name="cat"><option value="prep">Meal prep (lõuna/õhtu)</option><option value="hommik">Hommikusöök</option><option value="snack">Snäkk</option></select></label>
-      <label>Soov (valikuline)<textarea name="wish" rows="3" placeholder="nt midagi vürtsikat lõhega, alla 30 min"></textarea></label>
-      <button class="btn primary block">Mõtle välja</button></form><div id="ai-out"></div>`);
-  body.querySelector('#ai-form').addEventListener('submit', async e => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const out = body.querySelector('#ai-out');
-    const btn = e.target.querySelector('button');
-    btn.disabled = true; btn.textContent = 'Mõtlen… (10–40 s)';
-    out.innerHTML = '';
-    try {
-      const r = await suggestRecipe({ apiKey: key, wish: fd.get('wish'), cat: fd.get('cat') });
-      S.ui.aiDraft = r;
-      S.ui.detailServ = r.s;
-      out.innerHTML = `<div class="card">${detailHtml(r, { preview: true })}
-        <div class="row gap mt"><button class="btn primary" data-act="aiSave">Salvesta retseptidesse</button></div></div>`;
-    } catch (err) {
-      out.innerHTML = `<div class="warn">Viga: ${h(err.message || err)}</div>`;
-    } finally {
-      btn.disabled = false; btn.textContent = 'Proovi uuesti';
-    }
-  });
-});
-on('aiSave', () => {
-  const r = S.ui.aiDraft;
-  store.update('recipes_custom', l => { l.push(r); }, []);
-  closeModal();
-  toast('Salvestatud! Swipe\'i seda ka 🙂');
-  rerender();
-});
-
-// ---------- import internetist ----------
-const WEB_Q = ['odavad ja toitvad', 'kana airfryeris', 'hakkliha', 'kala ja lõhe', 'taimne valgurikas', 'supid ja hautised', 'vürtsikas / aasia', 'kiire alla 30 min'];
-function webHtml() {
-  return `<h2>🌐 Retseptid internetist</h2>
-    <p class="muted small">AI otsib päris retseptilehtedelt (nami-nami.ee, toidutare.ee, Rimi, BBC Good Food jt), kohandab need teie eesmärkide ja köögi järgi ning lisab allika lingi. Puuduvad toiduained lisatakse koos toitainetega. Uued retseptid ootavad teid Swipe'is.</p>
-    <form class="form" id="web-form">
-      <label>Mida otsida?<input name="q" placeholder="nt odavad kanaretseptid, läätsesupp…"></label>
-      <div class="chips">${WEB_Q.map(q => `<button type="button" class="chip" data-act="webQ" data-q="${h(q)}">${h(q)}</button>`).join('')}</div>
-      <div class="row gap"><label>Tüüp<select name="cat"><option value="prep">Meal prep</option><option value="hommik">Hommik</option><option value="snack">Snäkk</option></select></label>
-      <label>Mitu<select name="n"><option>3</option><option selected>5</option><option>8</option></select></label></div>
-      <button class="btn primary block">Otsi ja lisa</button>
-      <div class="muted small">Maksab ~10–40 senti ja võtab 1–3 minutit. Võid vahepeal äpis edasi toimetada, aga ära seda akent sulge.</div>
-    </form><div id="web-out"></div>`;
-}
-on('webQ', el => { const i = document.querySelector('#web-form input[name="q"]'); if (i) i.value = el.dataset.q; });
-on('webImport', () => {
-  const key = store.local.get('aikey');
-  if (!key) return openModal(`<h2>🌐 Retseptid internetist</h2><p>Selleks on vaja Anthropicu API võtit (⚙️ Seaded → AI).</p><button class="btn primary" data-act="openSettings">Ava seaded</button>`, { cls: 'small' });
-  const body = openModal(webHtml());
-  body.querySelector('#web-form').addEventListener('submit', async e => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const btn = e.target.querySelector('button.primary');
-    const out = body.querySelector('#web-out');
-    btn.disabled = true; btn.textContent = 'Otsin…';
-    const log = [];
-    const show = t => { if (log.at(-1) !== t) log.push(t); out.innerHTML = `<div class="card small">${log.slice(-6).map(h).join('<br>')}</div>`; };
-    show('🤖 Alustan…');
-    try {
-      const r = await importWebRecipes({ apiKey: key, query: fd.get('q').trim(), cat: fd.get('cat'), count: Number(fd.get('n')), onProgress: show });
-      out.innerHTML = r.saved.length ? `<div class="card info">✅ Lisatud ${r.saved.length} retsepti${r.newIngs.length ? ` ja ${r.newIngs.length} uut toiduainet (${r.newIngs.map(h).join(', ')})` : ''}. Need ootavad teid Swipe'is!</div>
-        <div class="list">${r.saved.map(x => recipeCard(x)).join('')}</div>
-        <button class="btn block mt" data-act="goSwipe">💞 Mine swipe'ima</button>`
-        : `<div class="warn">Ühtegi uut retsepti ei lisatud. ${h(r.summary || '')}</div>`;
-      rerender();
-    } catch (err) {
-      const st = err?.status;
-      out.innerHTML = `<div class="warn">Viga: ${h(st === 401 ? 'API võti on vale (Seaded → AI).' : st === 429 ? 'Liiga palju päringuid või kululimiit täis.' : err.message || err)}</div>`;
-    } finally {
-      btn.disabled = false; btn.textContent = 'Otsi veel';
-    }
-  });
-});
-on('linkImport', () => {
-  const key = store.local.get('aikey');
-  if (!key) return openModal(`<h2>🔗 Retsept lingilt</h2><p>Selleks on vaja Anthropicu API võtit (⚙️ Seaded → AI).</p><button class="btn primary" data-act="openSettings">Ava seaded</button>`, { cls: 'small' });
-  const body = openModal(`<h2>🔗 Retsept lingilt</h2>
-    <p class="muted small">Kleebi retseptilehe link. AI loeb sealt koostisosad ja valmistamise juhised, tõlgib vajadusel eesti keelde ning arvutab kalorid ja valgu.</p>
-    <form class="form" id="link-form">
-      <label>Link<input name="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…"></label>
-      <details><summary class="small">Leht ei avane? (nt Instagram, TikTok) Kleebi tekst</summary>
-        <label>Retsepti tekst<textarea name="text" rows="6" placeholder="Koostisosad ja valmistamine…"></textarea></label></details>
-      <button class="btn primary block">Lisa retsept</button>
-      <div class="muted small">Võtab umbes minuti ja maksab mõned sendid.</div>
-    </form><div id="link-out"></div>`);
-  body.querySelector('#link-form').addEventListener('submit', async e => {
-    e.preventDefault();
-    const form = e.target;
-    const url = cleanUrl(form.url.value);
-    const text = form.text.value.trim();
-    if (!url && !text) return toast(form.url.value.trim() ? 'See ei näe välja nagu link' : 'Kleebi link või retsepti tekst');
-    const btn = form.querySelector('button.primary');
-    const out = body.querySelector('#link-out');
-    const show = t => { out.innerHTML = `<div class="card small">${h(t)}</div>`; };
-    btn.disabled = true; btn.textContent = 'Loen…';
-    show('🤖 Alustan…');
-    try {
-      const r = await importRecipeFrom({ apiKey: key, url, text, onProgress: show });
-      if (r.saved.length) {
-        form.reset();
-        out.innerHTML = `<div class="card info">✅ Lisatud${r.newIngs.length ? ` (uued toiduained: ${r.newIngs.map(h).join(', ')})` : ''}. Puuduta, et vaadata:</div>
-          <div class="list">${r.saved.map(x => recipeCard(x)).join('')}</div>`;
-        rerender();
-      } else {
-        out.innerHTML = `<div class="warn">Retsepti ei õnnestunud lisada. ${h(r.summary || '')}${text ? '' : ' Proovi kleepida retsepti tekst (ava ülal „Leht ei avane?").'}</div>`;
-      }
-    } catch (err) {
-      const st = err?.status;
-      out.innerHTML = `<div class="warn">Viga: ${h(st === 401 ? 'API võti on vale (Seaded → AI).' : st === 429 ? 'Liiga palju päringuid või kululimiit täis.' : err.message || err)}</div>`;
-    } finally {
-      btn.disabled = false; btn.textContent = 'Lisa retsept';
-    }
-  });
-});
 on('goSwipe', () => { closeModal(); S.ui.swipeMode = 'recipe'; S.tab = 'swipe'; location.hash = 'swipe'; rerender(); });
 
 // ---------- pildid ----------

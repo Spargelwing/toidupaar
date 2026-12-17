@@ -7,7 +7,6 @@ import { renderSwipe, mountSwipe } from './views/swipe.js';
 import { renderShop, mountShop } from './views/shop.js';
 import { renderRecipes } from './views/recipes.js';
 import { renderMe, mountMe } from './views/me.js';
-import { renderChat, mountChat } from './views/chat.js';
 import { renderOnboarding, mountOnboarding, parseJoin, joinWith, openSettings } from './views/settings.js';
 
 const TABS = [
@@ -16,7 +15,6 @@ const TABS = [
   { id: 'swipe', label: 'Swipe', icon: '💞', render: renderSwipe, mount: mountSwipe },
   { id: 'ostud', label: 'Ostud', icon: '🛒', render: renderShop, mount: mountShop },
   { id: 'retseptid', label: 'Retseptid', icon: '📖', render: renderRecipes },
-  { id: 'ai', label: 'AI', icon: '💬', render: renderChat, mount: mountChat },
   { id: 'mina', label: 'Mina', icon: '🔒', render: renderMe, mount: mountMe },
 ];
 

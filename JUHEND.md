@@ -6,7 +6,6 @@ Toidupaar on veebiäpp (PWA), mille saab iPhone'is avakuvale lisada nagu tavalis
 |---|---|---|
 | Äpi failid (veebileht) | GitHub Pages | tasuta |
 | Ühised andmed kahe telefoni vahel | Supabase (Free plan) | tasuta |
-| AI retseptiideed (valikuline) | Anthropic API | ~2–5 senti soovituse kohta |
 
 ---
 
@@ -61,13 +60,6 @@ Ilma selleta töötab äpp, aga kumbki telefon näeb ainult oma andmeid.
 - Toitainete väärtused on keskmised (Fineli/USDA põhjal) ja on hinnangulised.
 - Poehinnad on ligikaudsed (detsember 2026). Ostunimekirjas puuduta hinda, et seda muuta. Muudetud hind on ühine mõlemale.
 - Kalorivajadus arvutatakse Mifflin-St Jeori valemiga, valk kohandatud kehakaalu järgi. Wegovy kasutamise ajal pea eesmärgid nõu oma arsti või toitumisnõustajaga.
-
-## AI retseptiideed (valikuline)
-
-1. Loo konto aadressil console.anthropic.com → **API Keys → Create Key**.
-2. Pane **Billing** all kindlasti kuulimiit (nt 5 €).
-3. Äpis ⚙️ **Seaded → AI** → kleebi võti. Võti jääb ainult sellesse telefoni.
-4. **Retseptid → ✨ AI idee**: AI koostab teie maitse järgi uue retsepti äpi toiduainetest, nii et toitained arvutatakse automaatselt.
 
 ## Nutikad teavitused (valikuline)
 
